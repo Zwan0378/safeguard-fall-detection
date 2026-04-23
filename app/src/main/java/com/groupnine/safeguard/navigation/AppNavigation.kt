@@ -20,6 +20,7 @@ import com.groupnine.safeguard.ui.screens.CarerScanQRScreen
 import com.groupnine.safeguard.ui.screens.ChangePasswordScreen
 import com.groupnine.safeguard.ui.screens.DashboardScreen
 import com.groupnine.safeguard.ui.screens.EditProfileScreen
+import com.groupnine.safeguard.ui.screens.EmergencyHistoryScreen
 import com.groupnine.safeguard.ui.screens.EmergencyPromptScreen
 import com.groupnine.safeguard.ui.screens.EmergencyReportingScreen
 import com.groupnine.safeguard.ui.screens.ForgotPasswordScreen
@@ -41,6 +42,7 @@ object Routes {
     const val CHANGE_PASSWORD = "change_password"
     const val EMERGENCY_REPORTING = "emergency_reporting"
     const val EMERGENCY_PROMPT = "emergency_prompt"
+    const val EMERGENCY_HISTORY = "emergency_history"
     const val HOW_TO_PAIR = "how_to_pair"
     const val SENIOR_QR_DISPLAY = "senior_qr_display"
     const val CARER_SCAN_QR = "carer_scan_qr"
@@ -61,7 +63,8 @@ private val topBarOnlyScreens = setOf(
     Routes.CARER_SCAN_QR,
     Routes.HOW_TO_PAIR,
     Routes.MANAGE_SENIORS,
-    Routes.MANAGE_CARERS
+    Routes.MANAGE_CARERS,
+    Routes.EMERGENCY_HISTORY
 )
 
 private val topBarScreens = setOf(
@@ -121,6 +124,9 @@ fun SafeGuardApp() {
                 }
                 composable(Routes.EMERGENCY_PROMPT) {
                     EmergencyPromptScreen(navController = navController)
+                }
+                composable(Routes.EMERGENCY_HISTORY) {
+                    EmergencyHistoryScreen(navController = navController)
                 }
                 composable(Routes.HOW_TO_PAIR) {
                     HowToPairScreen(navController = navController)

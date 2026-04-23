@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Lock
@@ -60,7 +61,7 @@ fun ProfileScreenPreview() {
 @Composable
 fun ProfileScreen(navController: NavController) {
     var notificationsOn by remember { mutableStateOf(true) }
-    val darkModeState = LocalDarkMode.current  // ← 拿到全局 dark mode 状态
+    val darkModeState = LocalDarkMode.current
 
     Column(
         modifier = Modifier
@@ -169,6 +170,22 @@ fun ProfileScreen(navController: NavController) {
                     )
                 },
                 onClick = { navController.navigate(Routes.CHANGE_PASSWORD) }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        ProfileSection(title = "History") {
+            ProfileRow(
+                icon = Icons.Filled.History,
+                label = "Emergency History",
+                trailing = {
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.outline
+                    )
+                },
+                onClick = { navController.navigate(Routes.EMERGENCY_HISTORY) }
             )
         }
 
