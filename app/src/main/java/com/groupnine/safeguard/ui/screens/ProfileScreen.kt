@@ -213,11 +213,6 @@ fun ProfileScreen(navController: NavController) {
                 color = MaterialTheme.colorScheme.surfaceContainerLow
             )
 
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            )
-
             // Dark Mode — actually toggles the global theme now
             ProfileRow(
                 icon = Icons.Filled.DarkMode,

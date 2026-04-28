@@ -85,10 +85,9 @@ fun SafeGuardApp() {
     Scaffold(
         topBar = {
             if (showTopBar) {
-                SafeGuardTopBar(navController = navController, currentRoute = currentRoute)
+                SafeGuardTopBar()
             }
-        },
-        bottomBar = {}
+        }
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             NavHost(
