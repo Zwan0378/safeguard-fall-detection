@@ -1,5 +1,11 @@
 package com.groupnine.safeguard.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -65,11 +71,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
@@ -77,6 +86,7 @@ import com.groupnine.safeguard.data.ActiveUser
 import com.groupnine.safeguard.data.Status
 import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.navigation.Routes
+import com.groupnine.safeguard.sensor.SensorService
 import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.theme.GradientEnd
 import com.groupnine.safeguard.ui.theme.GradientStart
@@ -185,6 +195,25 @@ private fun ModeToggleButton(text: String, isActive: Boolean, onClick: () -> Uni
 @Composable
 private fun SeniorModeContent(navController: NavController, gradient: Brush) {
     val user = Session.currentUser.collectAsState().value
+    val context = LocalContext.current
+
+    val hasAudioPermission =ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    val hasLocationPermission =ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    var hasAllPermissions by remember { mutableStateOf(hasAudioPermission && hasLocationPermission) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+
+        val micGranted = permissions[Manifest.permission.RECORD_AUDIO] == true
+        val locationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true
+
+        if (micGranted && locationGranted) {
+            val intent = Intent(context, SensorService::class.java)
+            ContextCompat.startForegroundService(context, intent)
+            hasAllPermissions = true
+        }
+    }
 
     val carers = remember {
         mutableStateListOf<User>().apply {
@@ -236,10 +265,16 @@ private fun SeniorModeContent(navController: NavController, gradient: Brush) {
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // SOS Button — requires a 2.5-second press-and-hold before firing
-        PulsingSOSButton(gradient = gradient, onClick = {
-            navController.navigate(Routes.EMERGENCY_PROMPT)
-        })
+        if (hasAllPermissions) {
+            // SOS Button — requires a 2.5-second press-and-hold before firing
+            PulsingSOSButton(gradient = gradient, onClick = {
+                navController.navigate(Routes.EMERGENCY_PROMPT)
+            })
+        }
+        else {
+            // Permissions Button - Asks the user for sensor permissions
+            SensorPermissionsButton(permissionLauncher)
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -413,6 +448,35 @@ private fun PulsingDot() {
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary.copy(alpha = alpha))
     )
+}
+
+@Composable
+private fun SensorPermissionsButton(permissionLauncher: ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>>) {
+    Box(
+        modifier = Modifier.size(280.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(200.dp)
+                .clip(CircleShape)
+                .background(GradientEnd)
+                .clickable {
+                    permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.ACCESS_FINE_LOCATION))
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Enable Emergency Features",
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
 }
 
 @Composable
