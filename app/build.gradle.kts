@@ -61,4 +61,5 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.core.ktx.v1180)
+    implementation(libs.tensorflow.lite)
 }
