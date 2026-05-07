@@ -14,6 +14,7 @@ import com.groupnine.safeguard.ui.theme.SafeGuardTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         enableEdgeToEdge()
         setContent {
             // Global Dark Mode state — survives rotation / config changes.
