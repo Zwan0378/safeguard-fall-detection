@@ -1,0 +1,74 @@
+package com.groupnine.safeguard.data.auth
+
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.tasks.await
+
+class AuthRepository(
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
+) {
+    val currentUserId: String? get() = auth.currentUser?.uid
+    val isLoggedIn: Boolean get() = auth.currentUser != null
+
+    suspend fun signIn(email: String, password: String): AuthResult<UserProfile> = try {
+        val result = auth.signInWithEmailAndPassword(email.trim(), password).await()
+        val uid = result.user?.uid ?: return AuthResult.Error("Login failed")
+        val profile = fetchUserProfile(uid)
+            ?: return AuthResult.Error("Profile not found in database")
+        AuthResult.Success(profile)
+    } catch (e: FirebaseAuthInvalidUserException) {
+        AuthResult.Error("No account found for this email.")
+    } catch (e: FirebaseAuthInvalidCredentialsException) {
+        AuthResult.Error("Incorrect email or password.")
+    } catch (e: Exception) {
+        AuthResult.Error(e.localizedMessage ?: "Login failed")
+    }
+
+    suspend fun signUp(
+        fullName: String,
+        email: String,
+        password: String
+    ): AuthResult<UserProfile> = try {
+        val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
+        val uid = result.user?.uid ?: return AuthResult.Error("Sign up failed")
+
+        val profile = UserProfile(
+            uid = uid,
+            email = email.trim(),
+            fullName = fullName.trim()
+        )
+        firestore.collection("users").document(uid).set(profile.toMap()).await()
+        AuthResult.Success(profile)
+    } catch (e: FirebaseAuthUserCollisionException) {
+        AuthResult.Error("This email is already registered.")
+    } catch (e: FirebaseAuthWeakPasswordException) {
+        AuthResult.Error("Password is too weak. Use at least 6 characters.")
+    } catch (e: FirebaseAuthInvalidCredentialsException) {
+        AuthResult.Error("Invalid email format.")
+    } catch (e: Exception) {
+        AuthResult.Error(e.localizedMessage ?: "Sign up failed")
+    }
+
+    suspend fun fetchUserProfile(uid: String): UserProfile? = try {
+        val snapshot = firestore.collection("users").document(uid).get().await()
+        snapshot.data?.let { UserProfile.fromMap(it) }
+    } catch (e: Exception) {
+        null
+    }
+
+    suspend fun sendPasswordReset(email: String): AuthResult<Unit> = try {
+        auth.sendPasswordResetEmail(email.trim()).await()
+        AuthResult.Success(Unit)
+    } catch (e: FirebaseAuthInvalidUserException) {
+        AuthResult.Error("No account found for this email.")
+    } catch (e: Exception) {
+        AuthResult.Error(e.localizedMessage ?: "Failed to send reset email")
+    }
+
+    fun signOut() = auth.signOut()
+}

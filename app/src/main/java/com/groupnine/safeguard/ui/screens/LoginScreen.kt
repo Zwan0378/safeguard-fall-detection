@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,12 +52,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
 import com.groupnine.safeguard.navigation.Routes
 import com.groupnine.safeguard.ui.theme.GradientEnd
 import com.groupnine.safeguard.ui.theme.GradientStart
+import com.groupnine.safeguard.ui.viewmodel.AuthViewModel
 
 @Preview
 @Composable
@@ -64,12 +69,25 @@ fun LoginScreenPreview() {
 }
 
 @Composable
-fun LoginScreen(navController: NavController) {
+fun LoginScreen(
+    navController: NavController,
+    viewModel: AuthViewModel = viewModel()
+) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val gradient = Brush.linearGradient(colors = listOf(GradientStart, GradientEnd))
+
+    LaunchedEffect(uiState.isAuthSuccess) {
+        if (uiState.isAuthSuccess) {
+            navController.navigate(Routes.DASHBOARD) {
+                popUpTo(Routes.LOGIN) { inclusive = true }
+            }
+            viewModel.resetState()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -85,7 +103,6 @@ fun LoginScreen(navController: NavController) {
         ) {
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Logo
             Box(
                 modifier = Modifier
                     .size(80.dp)
@@ -102,16 +119,9 @@ fun LoginScreen(navController: NavController) {
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "SafeGuard",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-
+            Text("SafeGuard", fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.height(8.dp))
-
             Text(
                 text = "Your trusted health companion",
                 fontSize = 15.sp,
@@ -128,28 +138,19 @@ fun LoginScreen(navController: NavController) {
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = "Sign In",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Text("Sign In", fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface)
 
                     Spacer(modifier = Modifier.height(20.dp))
 
                     OutlinedTextField(
                         value = email,
-                        onValueChange = { email = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(60.dp),
+                        onValueChange = { email = it; viewModel.clearError() },
+                        modifier = Modifier.fillMaxWidth().height(60.dp),
                         placeholder = { Text("Email address") },
                         leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Email,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Icon(Icons.Filled.Email, null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         },
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -166,17 +167,12 @@ fun LoginScreen(navController: NavController) {
 
                     OutlinedTextField(
                         value = password,
-                        onValueChange = { password = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(60.dp),
+                        onValueChange = { password = it; viewModel.clearError() },
+                        modifier = Modifier.fillMaxWidth().height(60.dp),
                         placeholder = { Text("Password") },
                         leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Icon(Icons.Filled.Lock, null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         },
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -199,9 +195,13 @@ fun LoginScreen(navController: NavController) {
                         singleLine = true
                     )
 
+                    uiState.errorMessage?.let { err ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(err, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    }
+
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Forgot Password — open the ForgotPasswordScreen
                     Text(
                         text = "Forgot Password?",
                         color = MaterialTheme.colorScheme.primary,
@@ -221,21 +221,26 @@ fun LoginScreen(navController: NavController) {
                             .shadow(4.dp, RoundedCornerShape(12.dp))
                             .clip(RoundedCornerShape(12.dp))
                             .background(gradient)
-                            .clickable { navController.navigate(Routes.DASHBOARD) },
+                            .clickable(enabled = !uiState.isLoading) {
+                                viewModel.login(email, password)
+                            },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "Login",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        if (uiState.isLoading) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text("Login", color = Color.White,
+                                fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
-
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(

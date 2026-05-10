@@ -116,7 +116,9 @@ fun CarerModeContentPreview() {
 
 @Composable
 fun DashboardScreen(navController: NavController) {
-    var seniorMode by rememberSaveable { mutableStateOf(Session.currentUser.value?.isSenior() ?: true) }
+    var seniorMode by rememberSaveable {
+        mutableStateOf(Session.currentUser.value?.let { !it.isCarer() } ?: true)
+    }
     val gradient = Brush.linearGradient(colors = listOf(GradientStart, GradientEnd))
 
     Column(
@@ -226,9 +228,6 @@ private fun SeniorModeContent(navController: NavController, gradient: Brush) {
         }
     }
 
-    // Whole Senior Mode is one scrollable column — HELP button, Pair
-    // button, Your Carers header AND every carer card share the same
-    // scroll so the page moves as a single unit, no inner list scroll.
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -347,9 +346,6 @@ private fun SeniorModeContent(navController: NavController, gradient: Brush) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Plain forEach instead of LazyColumn — each carer card becomes
-        // part of the parent column's scroll, so the whole page moves
-        // as one unit when there are many carers.
         carers.forEach { carer ->
             CarerCard(carer, isEditing = false)
             Spacer(modifier = Modifier.height(10.dp))
