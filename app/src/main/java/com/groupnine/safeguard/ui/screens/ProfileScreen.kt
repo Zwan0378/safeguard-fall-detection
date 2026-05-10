@@ -51,6 +51,8 @@ import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
 import com.groupnine.safeguard.navigation.Routes
 import com.groupnine.safeguard.ui.theme.LocalDarkMode
+import com.google.firebase.auth.FirebaseAuth
+import com.groupnine.safeguard.session.Session
 
 @Preview
 @Composable
@@ -258,6 +260,8 @@ fun ProfileScreen(navController: NavController) {
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.errorContainer)
                 .clickable {
+                    FirebaseAuth.getInstance().signOut()
+                    Session.logout()
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
                     }

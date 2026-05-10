@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -14,6 +16,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.google.firebase.auth.FirebaseAuth
+import com.groupnine.safeguard.data.ActiveUser
+import com.groupnine.safeguard.data.auth.AuthRepository
+import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.components.SafeGuardBottomNav
 import com.groupnine.safeguard.ui.components.SafeGuardTopBar
 import com.groupnine.safeguard.ui.screens.CarerScanQRScreen
@@ -79,6 +85,25 @@ fun SafeGuardApp() {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Routes.LOGIN
 
+    // If Firebase has a persisted user, skip login screen on app launch.
+    val startDestination = remember {
+        if (FirebaseAuth.getInstance().currentUser != null) Routes.DASHBOARD
+        else Routes.LOGIN
+    }
+
+    // Session is in-memory only and is lost across process death.
+    // When auto-resuming a Firebase session, refetch the profile from Firestore
+    // and rebuild the in-memory Session so Dashboard / Profile show the right user.
+    LaunchedEffect(Unit) {
+        val firebaseUser = FirebaseAuth.getInstance().currentUser
+        if (firebaseUser != null && Session.currentUser.value == null) {
+            val profile = AuthRepository().fetchUserProfile(firebaseUser.uid)
+            if (profile != null) {
+                Session.login(ActiveUser(name = profile.fullName))
+            }
+        }
+    }
+
     val showBottomNav = currentRoute in bottomNavScreens
     val showTopBar = currentRoute in topBarScreens
 
@@ -92,7 +117,7 @@ fun SafeGuardApp() {
         Box(modifier = Modifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
-                startDestination = Routes.LOGIN,
+                startDestination = startDestination,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
