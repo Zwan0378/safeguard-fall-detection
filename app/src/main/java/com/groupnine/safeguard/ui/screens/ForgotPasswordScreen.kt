@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -53,11 +54,14 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
 import com.groupnine.safeguard.ui.theme.GradientEnd
 import com.groupnine.safeguard.ui.theme.GradientStart
+import com.groupnine.safeguard.ui.viewmodel.AuthViewModel
 
 @Preview
 @Composable
@@ -70,15 +74,17 @@ fun ForgotPasswordScreenPreview() {
  *   1. Input: user enters their email
  *   2. Sent:  confirmation that a reset link has been emailed
  *
- * Currently prototype-only; the "Send Reset Link" button just flips the
- * internal state. Once the backend is wired up, call the reset-email
- * endpoint inside onSendClick and only flip to `emailSent = true` after
- * a successful response.
+ * Wired to FirebaseAuth via AuthViewModel.sendPasswordReset(). The screen
+ * flips from Input to Sent only after Firebase confirms the email was
+ * dispatched (uiState.resetEmailSent == true).
  */
 @Composable
-fun ForgotPasswordScreen(navController: NavController) {
+fun ForgotPasswordScreen(
+    navController: NavController,
+    viewModel: AuthViewModel = viewModel()
+) {
     var email by remember { mutableStateOf("") }
-    var emailSent by remember { mutableStateOf(false) }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     val gradient = Brush.linearGradient(colors = listOf(GradientStart, GradientEnd))
 
@@ -104,7 +110,10 @@ fun ForgotPasswordScreen(navController: NavController) {
                         .shadow(4.dp, CircleShape)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surface)
-                        .clickable { navController.popBackStack() },
+                        .clickable {
+                            viewModel.resetState()
+                            navController.popBackStack()
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -118,34 +127,35 @@ fun ForgotPasswordScreen(navController: NavController) {
             Spacer(modifier = Modifier.height(32.dp))
 
             AnimatedContent(
-                targetState = emailSent,
+                targetState = uiState.resetEmailSent,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "forgot_password_state"
             ) { sent ->
                 if (!sent) {
                     InputState(
                         email = email,
-                        onEmailChange = { email = it },
-                        gradient = gradient,
-                        onSendClick = {
-                            // TODO: wire to backend reset-email endpoint.
-
-                            if (email.isNotBlank()) {
-                                emailSent = true
-                            }
+                        onEmailChange = {
+                            email = it
+                            viewModel.clearError()
                         },
-                        onBackToLogin = { navController.popBackStack() }
+                        isLoading = uiState.isLoading,
+                        errorMessage = uiState.errorMessage,
+                        gradient = gradient,
+                        onSendClick = { viewModel.sendPasswordReset(email) },
+                        onBackToLogin = {
+                            viewModel.resetState()
+                            navController.popBackStack()
+                        }
                     )
                 } else {
                     SentState(
                         email = email,
                         gradient = gradient,
-                        onBackToLogin = { navController.popBackStack() },
-                        onResend = {
-                            // TODO: re-trigger backend reset-email endpoint.
-
-                            emailSent = false
-                        }
+                        onBackToLogin = {
+                            viewModel.resetState()
+                            navController.popBackStack()
+                        },
+                        onResend = { viewModel.sendPasswordReset(email) }
                     )
                 }
             }
@@ -159,6 +169,8 @@ fun ForgotPasswordScreen(navController: NavController) {
 private fun InputState(
     email: String,
     onEmailChange: (String) -> Unit,
+    isLoading: Boolean,
+    errorMessage: String?,
     gradient: Brush,
     onSendClick: () -> Unit,
     onBackToLogin: () -> Unit
@@ -215,8 +227,9 @@ private fun InputState(
                 Text(
                     text = "Email Address",
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.outline,
+                    letterSpacing = 0.5.sp
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -246,8 +259,16 @@ private fun InputState(
                     singleLine = true
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                errorMessage?.let { err ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = err,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 13.sp
+                    )
+                }
 
+                Spacer(modifier = Modifier.height(20.dp))
 
                 Box(
                     modifier = Modifier
@@ -256,21 +277,28 @@ private fun InputState(
                         .shadow(4.dp, RoundedCornerShape(12.dp))
                         .clip(RoundedCornerShape(12.dp))
                         .background(gradient)
-                        .clickable(onClick = onSendClick),
+                        .clickable(enabled = !isLoading, onClick = onSendClick),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Send Reset Link",
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            text = "Send Reset Link",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(28.dp))
-
 
         Text(
             text = buildAnnotatedString {

@@ -80,6 +80,7 @@ fun SignUpScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var confirmPassword by remember { mutableStateOf("") }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val gradient = Brush.linearGradient(colors = listOf(GradientStart, GradientEnd))
@@ -114,21 +115,29 @@ fun SignUpScreen(
                         .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Shield, "SafeGuard",
+                    Icon(
+                        Icons.Filled.Shield, "SafeGuard",
                         tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(20.dp))
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("SafeGuard", fontWeight = FontWeight.Bold, fontSize = 18.sp,
-                    color = MaterialTheme.colorScheme.primary)
+                Text(
+                    "SafeGuard", fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
 
             Spacer(modifier = Modifier.height(32.dp))
-            Text("Create Account", fontSize = 26.sp, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                "Create Account", fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Spacer(modifier = Modifier.height(6.dp))
-            Text("Join SafeGuard to keep your loved ones safe",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Join SafeGuard to keep your loved ones safe",
+                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Spacer(modifier = Modifier.height(28.dp))
 
@@ -146,8 +155,10 @@ fun SignUpScreen(
                         label = "FULL NAME",
                         placeholder = "Enter your full name",
                         leadingIcon = {
-                            Icon(Icons.Filled.Person, null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(
+                                Icons.Filled.Person, null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     )
 
@@ -159,8 +170,10 @@ fun SignUpScreen(
                         label = "EMAIL",
                         placeholder = "Enter your email",
                         leadingIcon = {
-                            Icon(Icons.Filled.Email, null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(
+                                Icons.Filled.Email, null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         },
                         keyboardType = KeyboardType.Email
                     )
@@ -171,10 +184,12 @@ fun SignUpScreen(
                         value = password,
                         onValueChange = { password = it; viewModel.clearError() },
                         label = "PASSWORD",
-                        placeholder = "8+chars, 1+uppercase & symbol",
+                        placeholder = "Min 8 chars,1 uppercase&symbol",
                         leadingIcon = {
-                            Icon(Icons.Filled.Lock, null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(
+                                Icons.Filled.Lock, null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         },
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -184,6 +199,23 @@ fun SignUpScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                        },
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardType = KeyboardType.Password
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    SignUpField(
+                        value = confirmPassword,
+                        onValueChange = { confirmPassword = it; viewModel.clearError() },
+                        label = "CONFIRM PASSWORD",
+                        placeholder = "Re-enter your password",
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.Lock, null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardType = KeyboardType.Password
@@ -206,7 +238,7 @@ fun SignUpScreen(
                     .clip(RoundedCornerShape(12.dp))
                     .background(gradient)
                     .clickable(enabled = !uiState.isLoading) {
-                        viewModel.signUp(fullName, email, password)
+                        viewModel.signUp(fullName, email, password, confirmPassword)
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -218,11 +250,15 @@ fun SignUpScreen(
                     )
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Create Account", color = Color.White,
-                            fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Create Account", color = Color.White,
+                            fontSize = 16.sp, fontWeight = FontWeight.SemiBold
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, null,
-                            tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward, null,
+                            tint = Color.White, modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -232,10 +268,21 @@ fun SignUpScreen(
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
                     text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)) {
+                        withStyle(
+                            SpanStyle(
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 14.sp
+                            )
+                        ) {
                             append("Already have an account? ")
                         }
-                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)) {
+                        withStyle(
+                            SpanStyle(
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        ) {
                             append("Login")
                         }
                     },
@@ -260,8 +307,10 @@ private fun SignUpField(
     keyboardType: KeyboardType = KeyboardType.Text
 ) {
     Column {
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.outline, letterSpacing = 0.5.sp)
+        Text(
+            label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.outline, letterSpacing = 0.5.sp
+        )
         Spacer(modifier = Modifier.height(4.dp))
         OutlinedTextField(
             value = value,

@@ -44,8 +44,8 @@ class AuthViewModel(
         }
     }
 
-    fun signUp(fullName: String, email: String, password: String) {
-        if (!validateSignUpInput(fullName, email, password)) return
+    fun signUp(fullName: String, email: String, password: String, confirmPassword: String) {
+        if (!validateSignUpInput(fullName, email, password, confirmPassword)) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             when (val result = repo.signUp(fullName, email, password)) {
@@ -101,13 +101,19 @@ class AuthViewModel(
         return true
     }
 
-    private fun validateSignUpInput(fullName: String, email: String, password: String): Boolean {
+    private fun validateSignUpInput(
+        fullName: String,
+        email: String,
+        password: String,
+        confirmPassword: String
+    ): Boolean {
         val msg = when {
             fullName.isBlank() -> "Please enter your full name"
             email.isBlank() || !email.contains("@") -> "Invalid email"
             password.length < 8 -> "Password must be at least 8 characters"
             !password.any { it.isUpperCase() } -> "Password must contain at least one uppercase letter"
             !password.any { !it.isLetterOrDigit() } -> "Password must contain at least one symbol (e.g. !@#?)"
+            confirmPassword != password -> "Passwords do not match"
             else -> null
         }
         if (msg != null) {
