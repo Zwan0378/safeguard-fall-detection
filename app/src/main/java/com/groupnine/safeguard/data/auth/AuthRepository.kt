@@ -7,6 +7,7 @@ import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
+import com.google.firebase.auth.EmailAuthProvider
 
 class AuthRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
@@ -27,6 +28,31 @@ class AuthRepository(
         AuthResult.Error("Incorrect email or password.")
     } catch (e: Exception) {
         AuthResult.Error(e.localizedMessage ?: "Login failed")
+    }
+
+    suspend fun changePassword(
+        currentPassword: String,
+        newPassword: String
+    ): AuthResult<Unit> = try {
+        val user = auth.currentUser
+            ?: return AuthResult.Error("Not signed in")
+        val email = user.email
+            ?: return AuthResult.Error("Account has no email")
+
+        // 1. Reauthenticate with current password
+        val credential = EmailAuthProvider.getCredential(email, currentPassword)
+        user.reauthenticate(credential).await()
+
+        // 2. Update password
+        user.updatePassword(newPassword).await()
+
+        AuthResult.Success(Unit)
+    } catch (e: FirebaseAuthInvalidCredentialsException) {
+        AuthResult.Error("Current password is incorrect")
+    } catch (e: FirebaseAuthWeakPasswordException) {
+        AuthResult.Error("New password is too weak")
+    } catch (e: Exception) {
+        AuthResult.Error(e.localizedMessage ?: "Failed to change password")
     }
 
     suspend fun signUp(
