@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.groupnine.safeguard.data.ActiveUser
 import com.groupnine.safeguard.data.auth.AuthRepository
 import com.groupnine.safeguard.data.auth.AuthResult
+import com.groupnine.safeguard.data.auth.UserProfile
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,8 @@ class AuthViewModel(
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    val currentUser: UserProfile? get() = repo.currentUser
 
     val isLoggedIn: Boolean get() = repo.isLoggedIn
 
@@ -102,6 +105,13 @@ class AuthViewModel(
         repo.signOut()
         Session.logout()
         _uiState.value = AuthUiState()
+    }
+
+    fun getCurrentUser(): UserProfile? {
+        if (this.currentUser == null) {
+
+        }
+        return this.currentUser!!
     }
 
     fun clearError() = _uiState.update { it.copy(errorMessage = null) }

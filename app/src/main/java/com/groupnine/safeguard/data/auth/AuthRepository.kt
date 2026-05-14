@@ -14,6 +14,8 @@ class AuthRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
     val currentUserId: String? get() = auth.currentUser?.uid
+
+    var currentUser: UserProfile? = null
     val isLoggedIn: Boolean get() = auth.currentUser != null
 
     suspend fun signIn(email: String, password: String): AuthResult<UserProfile> = try {
@@ -21,10 +23,11 @@ class AuthRepository(
         val uid = result.user?.uid ?: return AuthResult.Error("Login failed")
         val profile = fetchUserProfile(uid)
             ?: return AuthResult.Error("Profile not found in database")
+        currentUser = profile
         AuthResult.Success(profile)
-    } catch (e: FirebaseAuthInvalidUserException) {
+    } catch (_: FirebaseAuthInvalidUserException) {
         AuthResult.Error("No account found for this email.")
-    } catch (e: FirebaseAuthInvalidCredentialsException) {
+    } catch (_: FirebaseAuthInvalidCredentialsException) {
         AuthResult.Error("Incorrect email or password.")
     } catch (e: Exception) {
         AuthResult.Error(e.localizedMessage ?: "Login failed")
@@ -47,9 +50,9 @@ class AuthRepository(
         user.updatePassword(newPassword).await()
 
         AuthResult.Success(Unit)
-    } catch (e: FirebaseAuthInvalidCredentialsException) {
+    } catch (_: FirebaseAuthInvalidCredentialsException) {
         AuthResult.Error("Current password is incorrect")
-    } catch (e: FirebaseAuthWeakPasswordException) {
+    } catch (_: FirebaseAuthWeakPasswordException) {
         AuthResult.Error("New password is too weak")
     } catch (e: Exception) {
         AuthResult.Error(e.localizedMessage ?: "Failed to change password")
@@ -69,12 +72,13 @@ class AuthRepository(
             fullName = fullName.trim()
         )
         firestore.collection("users").document(uid).set(profile.toMap()).await()
+        currentUser = profile
         AuthResult.Success(profile)
-    } catch (e: FirebaseAuthUserCollisionException) {
+    } catch (_: FirebaseAuthUserCollisionException) {
         AuthResult.Error("This email is already registered.")
-    } catch (e: FirebaseAuthWeakPasswordException) {
+    } catch (_: FirebaseAuthWeakPasswordException) {
         AuthResult.Error("Password is too weak. Use at least 6 characters.")
-    } catch (e: FirebaseAuthInvalidCredentialsException) {
+    } catch (_: FirebaseAuthInvalidCredentialsException) {
         AuthResult.Error("Invalid email format.")
     } catch (e: Exception) {
         AuthResult.Error(e.localizedMessage ?: "Sign up failed")
@@ -82,15 +86,18 @@ class AuthRepository(
 
     suspend fun fetchUserProfile(uid: String): UserProfile? = try {
         val snapshot = firestore.collection("users").document(uid).get().await()
-        snapshot.data?.let { UserProfile.fromMap(it) }
-    } catch (e: Exception) {
+        snapshot.data?.let {
+            currentUser = UserProfile.fromMap(it)
+            return currentUser
+        }
+    } catch (_: Exception) {
         null
     }
 
     suspend fun sendPasswordReset(email: String): AuthResult<Unit> = try {
         auth.sendPasswordResetEmail(email.trim()).await()
         AuthResult.Success(Unit)
-    } catch (e: FirebaseAuthInvalidUserException) {
+    } catch (_: FirebaseAuthInvalidUserException) {
         AuthResult.Error("No account found for this email.")
     } catch (e: Exception) {
         AuthResult.Error(e.localizedMessage ?: "Failed to send reset email")

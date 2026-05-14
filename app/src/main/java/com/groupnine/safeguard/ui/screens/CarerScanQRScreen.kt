@@ -1,5 +1,13 @@
 package com.groupnine.safeguard.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
+import androidx.camera.compose.CameraXViewfinder
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,10 +61,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import com.google.mlkit.vision.common.InputImage
 import com.groupnine.safeguard.ScreenPreview
 import com.groupnine.safeguard.navigation.Routes
+import com.groupnine.safeguard.scanner.QRScanner.scanner
+import com.groupnine.safeguard.ui.viewmodel.CameraPreviewViewModel
 
 @Preview
 @Composable
@@ -69,7 +86,10 @@ fun CarerScanQRScreenPreview() {
  * adapts to light/dark theme.
  */
 @Composable
-fun CarerScanQRScreen(navController: NavController) {
+fun CarerScanQRScreen(
+    navController: NavController,
+    viewModel: CameraPreviewViewModel = viewModel()
+) {
     var pairingCode by remember { mutableStateOf("") }
     val darkBg = Color(0xFF05111E)
 
@@ -148,7 +168,7 @@ fun CarerScanQRScreen(navController: NavController) {
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                ScannerFrame()
+                ScannerFrame(viewModel, { pairingCode = it })
             }
 
             Spacer(modifier = Modifier.weight(1f))
@@ -265,10 +285,77 @@ fun CarerScanQRScreen(navController: NavController) {
     }
 }
 
+// ==================== Camera =====================
+
+@OptIn(ExperimentalGetImage::class)
+@Composable
+fun QRCameraPreview(
+    viewModel: CameraPreviewViewModel,
+    setPairingCode: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    val permissionLauncher = rememberLauncherForActivityResult(contract = ActivityResultContracts.RequestPermission()) {}
+    val hasPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    LaunchedEffect(Unit) {
+        if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    if (hasPermission) {
+        val imageAnalysis = remember {
+            ImageAnalysis.Builder()
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
+        }
+
+        imageAnalysis.setAnalyzer(ContextCompat.getMainExecutor(context)) { imageProxy ->
+            val mediaImage = imageProxy.image
+            if (mediaImage == null) {
+                imageProxy.close()
+                return@setAnalyzer
+            }
+
+            val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+
+            scanner.process(inputImage).addOnSuccessListener { barcodes ->
+                for (barcode in barcodes) {
+                    val value = barcode.rawValue ?: continue
+                    val pattern = Regex("^[A-Z]{2}-\\d{3}-\\d{3}$")
+                    if (!pattern.matches(value)) continue
+                    setPairingCode.invoke(value)
+                }
+            }.addOnCompleteListener { imageProxy.close() }
+        }
+
+        val surfaceRequest by viewModel.surfaceRequest.collectAsStateWithLifecycle()
+        LaunchedEffect(lifecycleOwner) {
+            viewModel.bindToCamera(
+                context.applicationContext,
+                lifecycleOwner,
+                imageAnalysis
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(240.dp)
+                .clip(RoundedCornerShape(26.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            surfaceRequest?.let { CameraXViewfinder(surfaceRequest = it) }
+        }
+    }
+}
+
 // ================= Scanner Frame =================
 
 @Composable
-private fun ScannerFrame() {
+private fun ScannerFrame(
+    viewModel: CameraPreviewViewModel,
+    setPairingCode: (String) -> Unit
+) {
     val cornerColor = MaterialTheme.colorScheme.primary
 
     Box(
@@ -280,6 +367,8 @@ private fun ScannerFrame() {
                 shape = RoundedCornerShape(24.dp)
             )
     ) {
+        QRCameraPreview(viewModel, setPairingCode)
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokeWidth = 4.dp.toPx()
             val armLength = 32.dp.toPx()
