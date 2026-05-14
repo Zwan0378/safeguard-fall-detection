@@ -6,22 +6,21 @@ import com.groupnine.safeguard.data.Status
 import com.groupnine.safeguard.data.User
 import java.util.Date
 
-
 data class UserProfile(
     val uid: String = "",
     val email: String = "",
     val fullName: String = "",
-    val phoneNumber: String? = null,
-    val createdAt: Timestamp? = null,
-    val seniors: List<SimpleProfile> = mutableListOf(),
-    val carers: List<SimpleProfile> = mutableListOf()
+    val phoneNumber: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val seniors: List<SimpleProfile> = emptyList(),
+    val carers: List<SimpleProfile> = emptyList()
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "uid" to uid,
         "email" to email,
         "fullName" to fullName,
         "phoneNumber" to phoneNumber,
-        "createdAt" to (createdAt ?: Timestamp.now()),
+        "createdAt" to (if (createdAt > 0) Timestamp(createdAt / 1000, 0) else Timestamp.now()),
         "seniors" to seniors.map { it.toMap() },
         "carers" to carers.map { it.toMap() },
     )
@@ -38,18 +37,24 @@ data class UserProfile(
     companion object {
         fun fromMap(data: Map<String, Any?>): UserProfile? {
             val uid = data["uid"] as? String ?: return null
+            val tsField = data["createdAt"]
+            val createdAtMs = when (tsField) {
+                is Timestamp -> tsField.seconds * 1000
+                is Long -> tsField
+                else -> System.currentTimeMillis()
+            }
             return UserProfile(
                 uid = uid,
                 email = data["email"] as? String ?: "",
                 fullName = data["fullName"] as? String ?: "",
-                phoneNumber = data["phoneNumber"] as? String,
-                createdAt = data["createdAt"] as? Timestamp,
+                phoneNumber = data["phoneNumber"] as? String ?: "",
+                createdAt = createdAtMs,
                 seniors = (data["seniors"] as? List<*>)
                     ?.filterIsInstance<Map<String, Any?>>()
-                    ?.mapNotNull { SimpleProfile.fromMap(it) } ?: mutableListOf(),
+                    ?.mapNotNull { SimpleProfile.fromMap(it) } ?: emptyList(),
                 carers = (data["carers"] as? List<*>)
                     ?.filterIsInstance<Map<String, Any?>>()
-                    ?.mapNotNull { SimpleProfile.fromMap(it) } ?: mutableListOf()
+                    ?.mapNotNull { SimpleProfile.fromMap(it) } ?: emptyList()
             )
         }
     }
