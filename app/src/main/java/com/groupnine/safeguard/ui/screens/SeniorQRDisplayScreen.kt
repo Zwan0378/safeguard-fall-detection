@@ -1,6 +1,9 @@
 package com.groupnine.safeguard.ui.screens
 
+import androidmads.library.qrgenearator.QRGContents
+import androidmads.library.qrgenearator.QRGEncoder
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -45,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
+import com.groupnine.safeguard.ui.theme.Primary
 
 @Preview
 @Composable
@@ -132,25 +138,20 @@ fun SeniorQRDisplayScreen(
                         )
                         .padding(16.dp)
                 ) {
-                    // QR area — kept dark on both modes for scannability
+                    // QR area — kept light on both modes for scannability
                     Box(
                         modifier = Modifier
                             .size(220.dp)
-                            .background(Color(0xFF212121)),
+                            .background(Color.White),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.QrCode,
-                            contentDescription = "QR Code",
-                            tint = Color.White,
-                            modifier = Modifier.size(140.dp)
-                        )
+                        QRCodeDisplay(pairingCode)
 
                         QrCornerDecorations(color = MaterialTheme.colorScheme.primary)
 
                         Text(
                             text = "SAFE GUARD",
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = Color.Black.copy(alpha = 0.6f),
                             fontSize = 10.sp,
                             letterSpacing = 3.sp,
                             modifier = Modifier
@@ -233,6 +234,20 @@ fun SeniorQRDisplayScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
     }
+}
+
+@Composable
+fun QRCodeDisplay(message: String) {
+    val dimension = with(LocalDensity.current) { 140.dp.roundToPx() }
+    val qrgEncoder = QRGEncoder(message, null, QRGContents.Type.TEXT, dimension)
+    qrgEncoder.setColorBlack(android.graphics.Color.BLACK)
+    qrgEncoder.setColorWhite(android.graphics.Color.WHITE)
+    val bitmap = qrgEncoder.getBitmap(0)
+
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = "QR Code"
+    )
 }
 
 @Composable
