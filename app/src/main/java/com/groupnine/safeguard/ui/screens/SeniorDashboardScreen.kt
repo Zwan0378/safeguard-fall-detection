@@ -107,9 +107,9 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush) {
         mutableStateListOf<User>().apply {
             val sessionCarers = user?.carers ?: emptyList()
             if (sessionCarers.isEmpty()) {
-                add(User("Sarah Jennings", Status.ACTIVE))
-                add(User("Michael Chen", Status.ACTIVE))
-                add(User("Emma Wilson", Status.ACTIVE))
+                add(User(uid = "1", name = "Sarah Jennings"))
+                add(User(uid = "2", name = "Michael Chen"))
+                add(User(uid = "3", name = "Emma Wilson"))
             } else {
                 addAll(sessionCarers)
             }

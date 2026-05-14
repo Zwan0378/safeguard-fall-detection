@@ -65,11 +65,11 @@ internal fun CarerModeContent(navController: NavController) {
         mutableStateListOf<User>().apply {
             val sessionSeniors = user?.seniors ?: emptyList()
             if (sessionSeniors.isEmpty()) {
-                add(User("Johnathan Doe", Status.ALERT, 87))
-                add(User("Elena Rossi", Status.ACTIVE, 82))
-                add(User("Maria Lopez", Status.ACTIVE, 65))
-                add(User("Robert Kim", Status.LOW_BATTERY, 12))
-                add(User("Patricia Brown", Status.ACTIVE, 78))
+                add(User(uid = "1", name = "Johnathan Doe", Status.ALERT))
+                add(User(uid = "2", name = "Elena Rossi"))
+                add(User(uid = "3", name = "Maria Lopez"))
+                add(User(uid = "4", name = "Robert Kim"))
+                add(User(uid = "5", name = "Patricia Brown"))
             } else {
                 addAll(sessionSeniors)
             }
@@ -184,7 +184,7 @@ internal fun CarerModeContent(navController: NavController) {
                     Icon(
                         imageVector = Icons.Filled.Sync,
                         contentDescription = null,
-                        tint = Status.ACTIVE.colour,
+                        tint = Status.SAFE.colour,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -199,13 +199,13 @@ internal fun CarerModeContent(navController: NavController) {
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(Status.ACTIVE.colour)
+                            .background(Status.SAFE.colour)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Live Sync",
                         fontSize = 12.sp,
-                        color = Status.ACTIVE.colour
+                        color = Status.SAFE.colour
                     )
                 }
 

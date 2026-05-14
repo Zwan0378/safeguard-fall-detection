@@ -18,6 +18,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.google.firebase.auth.FirebaseAuth
 import com.groupnine.safeguard.data.ActiveUser
+import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.data.auth.AuthRepository
 import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.components.SafeGuardBottomNav
@@ -98,9 +99,7 @@ fun SafeGuardApp() {
         val firebaseUser = FirebaseAuth.getInstance().currentUser
         if (firebaseUser != null && Session.currentUser.value == null) {
             val profile = AuthRepository().fetchUserProfile(firebaseUser.uid)
-            if (profile != null) {
-                Session.login(ActiveUser(name = profile.fullName))
-            }
+            profile?.let { Session.login(it.toActiveUser()) }
         }
     }
 

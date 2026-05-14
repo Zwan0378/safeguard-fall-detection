@@ -54,7 +54,6 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
 import com.groupnine.safeguard.data.ActiveUser
-import com.groupnine.safeguard.data.Status
 import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.launch
@@ -62,9 +61,9 @@ import kotlinx.coroutines.launch
 @Preview
 @Composable
 fun ManageCarersScreenPreview() {
-    val user = ActiveUser("Arthur Miller")
-    user.addCarer(User("Sarah Jennings", Status.ACTIVE))
-    user.addCarer(User("Mark Chen", Status.ACTIVE))
+    val user = ActiveUser(uid = "1", name = "Arthur Miller")
+    user.addCarer(User(uid = "2", name = "Sarah Jennings"))
+    user.addCarer(User(uid = "3", name = "Mark Chen"))
     Session.login(user)
 
     ScreenPreview(false) { ManageCarersScreen(rememberNavController()) }
@@ -78,7 +77,7 @@ fun ManageCarersScreen(navController: NavController) {
         mutableStateListOf<User>().apply {
             val sessionCarers = user?.carers ?: emptyList()
             if (sessionCarers.isEmpty()) {
-                add(User("Sarah Jennings", Status.ACTIVE))
+                add(User(uid = "4", name = "Sarah Jennings"))
             } else {
                 addAll(sessionCarers)
             }
@@ -289,13 +288,13 @@ private fun HoldToRemoveButton(
             val textColor = if (progress.value > 0.5f) activeTextColor else idleTextColor
             Icon(
                 imageVector = Icons.Filled.Delete,
-                contentDescription = "Hold to remove",
+                contentDescription = "Remove",
                 tint = textColor,
                 modifier = Modifier.size(14.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = if (progress.value > 0f) "Hold..." else "Hold to Remove",
+                text = if (progress.value > 0f) "Hold..." else "Remove",
                 color = textColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
