@@ -99,6 +99,21 @@ class AuthViewModel(
         }
     }
 
+    fun sendFcmToken(token: String) {
+        if (!isLoggedIn) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            when (val result = repo.sendFcmToken(token)) {
+                is AuthResult.Success -> _uiState.update {
+                    it.copy(isLoading = false, resetEmailSent = true)
+                }
+                is AuthResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, errorMessage = result.message)
+                }
+            }
+        }
+    }
+
     fun signOut() {
         repo.signOut()
         Session.logout()

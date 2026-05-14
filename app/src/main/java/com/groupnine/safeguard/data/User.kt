@@ -3,7 +3,7 @@ package com.groupnine.safeguard.data
 open class User(
     val uid: String,
     val name: String,
-    val status: Status = Status.SAFE
+    var status: Status = Status.SAFE
 )
 
 class ActiveUser(

@@ -8,6 +8,7 @@ import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.firestore.SetOptions
 
 class AuthRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
@@ -94,6 +95,20 @@ class AuthRepository(
         AuthResult.Error("No account found for this email.")
     } catch (e: Exception) {
         AuthResult.Error(e.localizedMessage ?: "Failed to send reset email")
+    }
+
+    suspend fun sendFcmToken(token: String): AuthResult<Unit> = try {
+        if (currentUserId == null) AuthResult.Error("No current user found")
+        firestore
+            .collection("users")
+            .document(currentUserId!!)
+            .set(mapOf("token" to token), SetOptions.merge())
+            .await()
+        AuthResult.Success(Unit)
+    } catch (_: FirebaseAuthInvalidUserException) {
+        AuthResult.Error("No account found for this email.")
+    } catch (e: Exception) {
+        AuthResult.Error(e.localizedMessage ?: "Failed to send notification token")
     }
 
     fun signOut() = auth.signOut()
