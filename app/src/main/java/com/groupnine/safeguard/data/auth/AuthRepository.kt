@@ -14,8 +14,6 @@ class AuthRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
     val currentUserId: String? get() = auth.currentUser?.uid
-
-    var currentUser: UserProfile? = null
     val isLoggedIn: Boolean get() = auth.currentUser != null
 
     suspend fun signIn(email: String, password: String): AuthResult<UserProfile> = try {
@@ -23,7 +21,6 @@ class AuthRepository(
         val uid = result.user?.uid ?: return AuthResult.Error("Login failed")
         val profile = fetchUserProfile(uid)
             ?: return AuthResult.Error("Profile not found in database")
-        currentUser = profile
         AuthResult.Success(profile)
     } catch (_: FirebaseAuthInvalidUserException) {
         AuthResult.Error("No account found for this email.")
@@ -72,7 +69,6 @@ class AuthRepository(
             fullName = fullName.trim()
         )
         firestore.collection("users").document(uid).set(profile.toMap()).await()
-        currentUser = profile
         AuthResult.Success(profile)
     } catch (_: FirebaseAuthUserCollisionException) {
         AuthResult.Error("This email is already registered.")
@@ -86,10 +82,7 @@ class AuthRepository(
 
     suspend fun fetchUserProfile(uid: String): UserProfile? = try {
         val snapshot = firestore.collection("users").document(uid).get().await()
-        snapshot.data?.let {
-            currentUser = UserProfile.fromMap(it)
-            return currentUser
-        }
+        snapshot.data?.let { UserProfile.fromMap(it) }
     } catch (_: Exception) {
         null
     }

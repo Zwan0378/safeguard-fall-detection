@@ -1,22 +1,23 @@
 package com.groupnine.safeguard.data
 
 open class User(
+    val uid: String,
     val name: String,
-    var status: Status = Status.OFFLINE,
-    var battery: Int = 100
+    val status: Status = Status.SAFE
 )
 
 class ActiveUser(
+    uid: String,
     name: String,
     val seniors: MutableList<User> = mutableListOf(),
     val carers: MutableList<User> = mutableListOf()
-) : User(name, Status.ACTIVE) {
+) : User(uid, name) {
     fun addSenior(user: User) {
-        this.seniors.add(user);
+        this.seniors.add(user)
     }
 
     fun addCarer(user: User) {
-        this.carers.add(user);
+        this.carers.add(user)
     }
 
     fun isSenior(): Boolean {

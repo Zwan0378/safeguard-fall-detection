@@ -28,8 +28,6 @@ class AuthViewModel(
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
-    val currentUser: UserProfile? get() = repo.currentUser
-
     val isLoggedIn: Boolean get() = repo.isLoggedIn
 
     fun login(email: String, password: String) {
@@ -38,7 +36,7 @@ class AuthViewModel(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             when (val result = repo.signIn(email, password)) {
                 is AuthResult.Success -> {
-                    Session.login(ActiveUser(name = result.data.fullName))
+                    Session.login(ActiveUser(uid = result.data.uid, name = result.data.fullName))
                     _uiState.update { it.copy(isLoading = false, isAuthSuccess = true) }
                 }
                 is AuthResult.Error -> _uiState.update {
@@ -54,7 +52,7 @@ class AuthViewModel(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             when (val result = repo.signUp(fullName, email, password)) {
                 is AuthResult.Success -> {
-                    Session.login(ActiveUser(name = result.data.fullName))
+                    Session.login(ActiveUser(uid = result.data.uid, name = result.data.fullName))
                     _uiState.update { it.copy(isLoading = false, isAuthSuccess = true) }
                 }
                 is AuthResult.Error -> _uiState.update {
@@ -105,13 +103,6 @@ class AuthViewModel(
         repo.signOut()
         Session.logout()
         _uiState.value = AuthUiState()
-    }
-
-    fun getCurrentUser(): UserProfile? {
-        if (this.currentUser == null) {
-
-        }
-        return this.currentUser!!
     }
 
     fun clearError() = _uiState.update { it.copy(errorMessage = null) }
