@@ -29,8 +29,8 @@ data class UserProfile(
         return ActiveUser(
             uid,
             fullName,
-            seniors.map { it.toUser() } as MutableList<User>,
-            carers.map { it.toUser() } as MutableList<User>
+            seniors.map { it.toUser() }.toMutableList(),
+            carers.map { it.toUser() }.toMutableList()
         )
     }
 
@@ -73,10 +73,11 @@ data class SimpleProfile(
 
     fun toUser(): User {
         val oneHourAgo = Timestamp(Date(System.currentTimeMillis() - 60 * 60 * 1000))
-        val status =
-            if (lastIncident == null) Status.SAFE
-            else if (lastIncident >= oneHourAgo) Status.ALERT
-            else Status.SAFE
+        val status = if (lastIncident != null && lastIncident >= oneHourAgo) {
+            Status.ALERT
+        } else {
+            Status.SAFE
+        }
         return User(uid, fullName, status)
     }
 
