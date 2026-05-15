@@ -78,6 +78,9 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Preview
 @Composable
@@ -145,6 +148,7 @@ fun EmergencyReportingScreen(
 
         // ===== Red Alert Banner =====
         EmergencyBanner(
+            triggeredAt = incident?.triggeredAt,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
 
@@ -219,7 +223,16 @@ private fun parseLocation(locationString: String?): GeoPoint? {
 // ============= Emergency Banner =============
 
 @Composable
-private fun EmergencyBanner(modifier: Modifier = Modifier) {
+private fun EmergencyBanner(
+    triggeredAt: Long?,
+    modifier: Modifier = Modifier
+) {
+    val subtitle = if (triggeredAt != null) {
+        "Alert triggered at ${formatTimeOnly(triggeredAt)}"
+    } else {
+        "Alert triggered"
+    }
+
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -256,7 +269,7 @@ private fun EmergencyBanner(modifier: Modifier = Modifier) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Alert triggered 2 minutes ago",
+                    text = subtitle,
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 13.sp
                 )
@@ -265,6 +278,11 @@ private fun EmergencyBanner(modifier: Modifier = Modifier) {
             PingingDot()
         }
     }
+}
+
+private fun formatTimeOnly(millis: Long): String {
+    val formatter = SimpleDateFormat("HH:mm", Locale.getDefault())
+    return formatter.format(Date(millis))
 }
 
 @Composable
