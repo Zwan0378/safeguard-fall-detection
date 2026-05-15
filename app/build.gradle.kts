@@ -78,4 +78,9 @@ dependencies {
     implementation(libs.androidx.camera.compose)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+
+    // Map + GPS
+    implementation(libs.osmdroid.android)
+    implementation(libs.play.services.location)
+    implementation("androidx.preference:preference-ktx:1.2.1")
 }

@@ -59,6 +59,7 @@ import com.groupnine.safeguard.ScreenPreview
 import com.groupnine.safeguard.data.IncidentRepository
 import com.groupnine.safeguard.data.IncidentTypes
 import com.groupnine.safeguard.data.local.AppDatabase
+import com.groupnine.safeguard.location.LocationHelper
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -291,7 +292,6 @@ private fun CountdownCircle(
         label = "ring2_alpha"
     )
 
-    // Emergency red is intentionally hardcoded — same in both modes for safety
     val emergencyRed = Color(0xFFEF4444)
     val disabledGray = MaterialTheme.colorScheme.outline
 
@@ -299,8 +299,6 @@ private fun CountdownCircle(
         modifier = Modifier.size(220.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Keep pulsing rings while counting down AND after SOS is sent
-        // (signals the alert is still active). Hide them only when cancelled.
         if (!isCancelled) {
             Box(
                 modifier = Modifier
@@ -451,11 +449,15 @@ private fun recordSosIncident(
         val seniorName = activeUser?.name ?: "Unknown"
         val carerUids = activeUser?.carers?.map { it.uid } ?: emptyList()
 
+        val location = LocationHelper.getCurrentLocation(context)
+        val locationString = location?.let { "${it.latitude},${it.longitude}" }
+
         val dao = AppDatabase.getInstance(context).incidentDao()
         val repo = IncidentRepository(dao)
         repo.recordIncident(
             type = IncidentTypes.MANUAL_SOS,
             seniorName = seniorName,
+            location = locationString,
             carerUids = carerUids
         )
     }
