@@ -1,5 +1,9 @@
 package com.groupnine.safeguard.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -34,10 +38,9 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Emergency
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
@@ -47,22 +50,34 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import androidx.preference.PreferenceManager
 import com.groupnine.safeguard.ScreenPreview
+import com.groupnine.safeguard.data.Incident
+import com.groupnine.safeguard.ui.viewmodel.IncidentViewModel
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
 
 @Preview
 @Composable
@@ -75,7 +90,19 @@ private val EmergencyRed = Color(0xFFBA1A1A)
 private val EmergencyRedContainer = Color(0xFFFFDAD6)
 
 @Composable
-fun EmergencyReportingScreen(navController: NavController) {
+fun EmergencyReportingScreen(
+    navController: NavController,
+    incidentViewModel: IncidentViewModel = viewModel()
+) {
+    val incidents by incidentViewModel.incidents.collectAsStateWithLifecycle()
+
+    // Pick the most recent incident relevant to the current user.
+    // In production, this could be replaced by a specific incidentId
+    // passed via navigation argument.
+    val incident = incidents.firstOrNull()
+    val seniorName = incident?.seniorName ?: "Unknown"
+    val location = parseLocation(incident?.location)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -125,11 +152,13 @@ fun EmergencyReportingScreen(navController: NavController) {
 
         // ===== Map =====
         Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-            MapSection()
+            MapSection(location = location)
         }
 
         // Patient card overlapping the map
         PatientCard(
+            seniorName = seniorName,
+            location = location,
             modifier = Modifier
                 .padding(horizontal = 24.dp)
                 .offset(y = (-48).dp)
@@ -167,6 +196,23 @@ fun EmergencyReportingScreen(navController: NavController) {
         }
 
         Spacer(modifier = Modifier.height(96.dp))
+    }
+}
+
+/**
+ * Parse a "lat,lng" string into a GeoPoint. Returns null if the string is
+ * missing or malformed (e.g., when the SOS was triggered without GPS permission).
+ */
+private fun parseLocation(locationString: String?): GeoPoint? {
+    if (locationString.isNullOrBlank()) return null
+    return try {
+        val parts = locationString.split(",")
+        if (parts.size != 2) return null
+        val lat = parts[0].trim().toDouble()
+        val lng = parts[1].trim().toDouble()
+        GeoPoint(lat, lng)
+    } catch (e: NumberFormatException) {
+        null
     }
 }
 
@@ -263,10 +309,22 @@ private fun PingingDot() {
     }
 }
 
-// ============= Map Section =============
+// ============= Map Section (real osmdroid map) =============
 
+/**
+ * OpenStreetMap-backed map view. Shows a red marker at the given location.
+ * If location is null (GPS unavailable when SOS was triggered), displays a
+ * "Location unavailable" overlay instead.
+ */
 @Composable
-private fun MapSection() {
+private fun MapSection(location: GeoPoint?) {
+    val context = LocalContext.current
+
+    // Cache the marker bitmap so we don't redraw it on every recomposition.
+    val redMarkerIcon = remember {
+        BitmapDrawable(context.resources, createRedMarkerBitmap())
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -274,116 +332,117 @@ private fun MapSection() {
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFFD8E2F0),
-                            Color(0xFFCDD8E8),
-                            Color(0xFFDDE3ED)
-                        )
+        if (location != null) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    // Required osmdroid initialization
+                    Configuration.getInstance().load(
+                        ctx,
+                        PreferenceManager.getDefaultSharedPreferences(ctx)
                     )
-                )
-        ) {
-            // Fake roads — offsets tuned for a 220dp map
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .offset(y = 70.dp)
-                    .background(Color.White.copy(alpha = 0.6f))
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .offset(y = 150.dp)
-                    .background(Color.White.copy(alpha = 0.5f))
-            )
-            Box(
-                modifier = Modifier
-                    .width(2.dp)
-                    .fillMaxSize()
-                    .offset(x = 80.dp)
-                    .background(Color.White.copy(alpha = 0.5f))
-            )
-            Box(
-                modifier = Modifier
-                    .width(2.dp)
-                    .fillMaxSize()
-                    .offset(x = 220.dp)
-                    .background(Color.White.copy(alpha = 0.4f))
-            )
-        }
+                    MapView(ctx).apply {
+                        setTileSource(TileSourceFactory.MAPNIK)
+                        setMultiTouchControls(true)
+                        controller.setZoom(16.0)
+                        controller.setCenter(location)
 
-        // Marker (location semantics — keep red in both modes)
-        Column(
-            modifier = Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .shadow(4.dp, RoundedCornerShape(50.dp))
-                    .clip(RoundedCornerShape(50.dp))
-                    .background(Color.White)
-                    .border(1.dp, EmergencyRed, RoundedCornerShape(50.dp))
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = "Melbourne, Australia",
-                    color = EmergencyRed,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Icon(
-                imageVector = Icons.Filled.LocationOn,
-                contentDescription = "Location",
-                tint = EmergencyRed,
-                modifier = Modifier.size(40.dp)
+                        // Add red marker at the senior's location
+                        val marker = Marker(this).apply {
+                            position = location
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                            icon = redMarkerIcon
+                            title = "Senior Location"
+                        }
+                        overlays.add(marker)
+                    }
+                },
+                update = { mapView ->
+                    mapView.controller.setCenter(location)
+                }
             )
-        }
-
-        // Floating action buttons
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            MapActionButton(Icons.Filled.MyLocation)
-            MapActionButton(Icons.Filled.Layers)
+        } else {
+            // No location data — show "Location unavailable" message
+            LocationUnavailableOverlay()
         }
     }
 }
 
 @Composable
-private fun MapActionButton(icon: ImageVector) {
+private fun LocationUnavailableOverlay() {
     Box(
         modifier = Modifier
-            .size(40.dp)
-            .shadow(4.dp, CircleShape)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable { /* TODO */ },
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Filled.LocationOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(48.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Location unavailable",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Location was not captured when this alert was triggered.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 32.dp)
+            )
+        }
     }
+}
+
+/**
+ * Draws a red circle with a white border, programmatically.
+ * Used as the marker icon on the map.
+ */
+private fun createRedMarkerBitmap(): Bitmap {
+    val size = 64
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+
+    // Outer red filled circle
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#EF4444")
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(size / 2f, size / 2f, size / 2.5f, fillPaint)
+
+    // White border for contrast
+    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 5f
+    }
+    canvas.drawCircle(size / 2f, size / 2f, size / 2.5f, strokePaint)
+
+    return bitmap
 }
 
 // ============= Patient Card =============
 
 @Composable
-private fun PatientCard(modifier: Modifier = Modifier) {
+private fun PatientCard(
+    seniorName: String,
+    location: GeoPoint?,
+    modifier: Modifier = Modifier
+) {
+    val locationText = if (location != null) {
+        "%.4f, %.4f".format(location.latitude, location.longitude)
+    } else {
+        "Location unavailable"
+    }
+
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -422,7 +481,7 @@ private fun PatientCard(modifier: Modifier = Modifier) {
 
                     Column {
                         Text(
-                            text = "Johnathan Doe",
+                            text = seniorName,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -436,7 +495,7 @@ private fun PatientCard(modifier: Modifier = Modifier) {
                             )
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
-                                text = "Melbourne, Australia",
+                                text = locationText,
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.Medium
@@ -550,7 +609,6 @@ private fun NavigationRow(
         }
 
         if (isPrimary) {
-            // Filled blue pill — "Navigate" + external icon in white
             Box(
                 modifier = Modifier
                     .shadow(2.dp, RoundedCornerShape(50.dp))
@@ -578,7 +636,6 @@ private fun NavigationRow(
                 }
             }
         } else {
-            // Outlined pill — "Navigate" + external icon in primary blue
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50.dp))
