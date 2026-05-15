@@ -8,15 +8,17 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [
         UserProfileEntity::class,
-        AppPreferencesEntity::class
+        AppPreferencesEntity::class,
+        IncidentEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun userProfileDao(): UserProfileDao
     abstract fun appPreferencesDao(): AppPreferencesDao
+    abstract fun incidentDao(): IncidentDao
 
     companion object {
         @Volatile
