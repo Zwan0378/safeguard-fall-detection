@@ -41,6 +41,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.groupnine.safeguard.ui.viewmodel.CarerViewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -58,20 +60,24 @@ import com.groupnine.safeguard.ui.theme.GradientEnd
 import com.groupnine.safeguard.ui.theme.GradientStart
 
 @Composable
-internal fun CarerModeContent(navController: NavController) {
+internal fun CarerModeContent(navController: NavController, carerViewModel: CarerViewModel = viewModel()) {
     val user = Session.currentUser.collectAsState().value
+    val firestoreSeniors by carerViewModel.seniors.collectAsState()
+    val isLoading by carerViewModel.isLoading.collectAsState()
 
-    val seniors = remember {
+    // Use Firestore data if available, otherwise fall back to session/demo data
+    val seniors = remember(firestoreSeniors, user) {
         mutableStateListOf<User>().apply {
-            val sessionSeniors = user?.seniors ?: emptyList()
-            if (sessionSeniors.isEmpty()) {
-                add(User(uid = "1", name = "Johnathan Doe", Status.ALERT))
-                add(User(uid = "2", name = "Elena Rossi"))
-                add(User(uid = "3", name = "Maria Lopez"))
-                add(User(uid = "4", name = "Robert Kim"))
-                add(User(uid = "5", name = "Patricia Brown"))
-            } else {
-                addAll(sessionSeniors)
+            when {
+                firestoreSeniors.isNotEmpty() -> addAll(firestoreSeniors)
+                user?.seniors?.isNotEmpty() == true -> addAll(user.seniors)
+                else -> {
+                    add(User(uid = "1", name = "Johnathan Doe", Status.ALERT))
+                    add(User(uid = "2", name = "Elena Rossi"))
+                    add(User(uid = "3", name = "Maria Lopez"))
+                    add(User(uid = "4", name = "Robert Kim"))
+                    add(User(uid = "5", name = "Patricia Brown"))
+                }
             }
         }
     }
@@ -98,7 +104,7 @@ internal fun CarerModeContent(navController: NavController) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Welcome Sarah",
+                        text = "Welcome ${user?.name?.substringBefore(" ") ?: "Carer"}",
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
