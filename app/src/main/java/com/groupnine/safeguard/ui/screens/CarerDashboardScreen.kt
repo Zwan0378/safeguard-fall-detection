@@ -38,9 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.groupnine.safeguard.ui.viewmodel.CarerViewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -58,23 +58,10 @@ import com.groupnine.safeguard.ui.theme.GradientEnd
 import com.groupnine.safeguard.ui.theme.GradientStart
 
 @Composable
-internal fun CarerModeContent(navController: NavController) {
+internal fun CarerModeContent(navController: NavController, carerViewModel: CarerViewModel = viewModel()) {
     val user = Session.currentUser.collectAsState().value
-
-    val seniors = remember {
-        mutableStateListOf<User>().apply {
-            val sessionSeniors = user?.seniors ?: emptyList()
-            if (sessionSeniors.isEmpty()) {
-                add(User(uid = "1", name = "Johnathan Doe", Status.ALERT))
-                add(User(uid = "2", name = "Elena Rossi"))
-                add(User(uid = "3", name = "Maria Lopez"))
-                add(User(uid = "4", name = "Robert Kim"))
-                add(User(uid = "5", name = "Patricia Brown"))
-            } else {
-                addAll(sessionSeniors)
-            }
-        }
-    }
+    val seniors by carerViewModel.seniors.collectAsState()
+    val isLoading by carerViewModel.isLoading.collectAsState()
 
     Column(
         modifier = Modifier.padding(horizontal = 24.dp)
@@ -98,7 +85,7 @@ internal fun CarerModeContent(navController: NavController) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Welcome Sarah",
+                        text = "Welcome ${user?.name?.substringBefore(" ") ?: "Carer"}",
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -238,24 +225,64 @@ internal fun CarerModeContent(navController: NavController) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Only the senior cards scroll — everything above (welcome banner,
-        // status card, "Active Monitoring" header) stays fixed.
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            // Alerting seniors appear first as red FallAlertCards
-            items(seniors.filter { it.status == Status.ALERT }) { alertSenior ->
-                FallAlertCard(
-                    seniorName = alertSenior.name,
-                    onClick = { navController.navigate(Routes.EMERGENCY_REPORTING) }
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+        when {
+            isLoading -> {
+                // Loading state
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Loading seniors...",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp
+                    )
+                }
             }
-
-            // Non-alerting seniors appear after in the Active Monitoring list
-            items(seniors.filter { it.status != Status.ALERT }) { senior ->
-                PatientCard(navController, senior, isEditing = false)
-                Spacer(modifier = Modifier.height(10.dp))
+            seniors.isEmpty() -> {
+                // Empty state — no paired seniors yet
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 36.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "No seniors paired yet",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Tap \"Add Senior\" to scan a senior's QR code.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            else -> {
+                // Real seniors from Firestore
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    items(seniors.filter { it.status == Status.ALERT }) { alertSenior ->
+                        FallAlertCard(
+                            seniorName = alertSenior.name,
+                            onClick = { navController.navigate(Routes.EMERGENCY_REPORTING) }
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                    items(seniors.filter { it.status != Status.ALERT }) { senior ->
+                        PatientCard(navController, senior, isEditing = false)
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                }
             }
         }
     }

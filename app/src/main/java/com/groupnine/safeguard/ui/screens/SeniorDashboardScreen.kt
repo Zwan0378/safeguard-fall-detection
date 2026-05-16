@@ -46,13 +46,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.groupnine.safeguard.sensor.FallDetectionState
+import com.groupnine.safeguard.ui.viewmodel.SeniorViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,9 +85,20 @@ import com.groupnine.safeguard.ui.theme.GradientStart
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun SeniorModeContent(navController: NavController, gradient: Brush) {
+internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm: SeniorViewModel = viewModel()) {
     val user = Session.currentUser.collectAsState().value
     val context = LocalContext.current
+    val carers by vm.carers.collectAsState()
+    val isLoadingCarers by vm.isLoading.collectAsState()
+
+    // Auto-navigate to emergency screen when fall is detected by background sensor
+    val fallDetected by FallDetectionState.fallDetected.collectAsState()
+    LaunchedEffect(fallDetected) {
+        if (fallDetected) {
+            navController.navigate(Routes.EMERGENCY_PROMPT)
+            FallDetectionState.reset()
+        }
+    }
 
     val hasAudioPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     val hasLocationPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -103,16 +117,11 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush) {
         }
     }
 
-    val carers = remember {
-        mutableStateListOf<User>().apply {
-            val sessionCarers = user?.carers ?: emptyList()
-            if (sessionCarers.isEmpty()) {
-                add(User(uid = "1", name = "Sarah Jennings"))
-                add(User(uid = "2", name = "Michael Chen"))
-                add(User(uid = "3", name = "Emma Wilson"))
-            } else {
-                addAll(sessionCarers)
-            }
+    // Auto-start SensorService if permissions were already granted in a previous session
+    LaunchedEffect(hasAllPermissions) {
+        if (hasAllPermissions) {
+            val intent = Intent(context, SensorService::class.java)
+            ContextCompat.startForegroundService(context, intent)
         }
     }
 
@@ -150,7 +159,7 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush) {
             SensorPermissionsButton(permissionLauncher)
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         // Pair with Carer button
         Box(
@@ -221,13 +230,49 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Only the carer cards scroll — everything above stays fixed.
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            items(carers) { carer ->
-                CarerCard(carer, isEditing = false)
-                Spacer(modifier = Modifier.height(10.dp))
+        when {
+            isLoadingCarers -> {
+                Text(
+                    text = "Loading carers...",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            carers.isEmpty() -> {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "No carers paired yet",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Tap \"Pair with Carer\" to get started.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            else -> {
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    items(carers) { carer ->
+                        CarerCard(carer, isEditing = false)
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                }
             }
         }
     }

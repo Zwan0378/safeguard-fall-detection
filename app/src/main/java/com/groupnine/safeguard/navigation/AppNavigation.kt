@@ -166,6 +166,7 @@ fun SafeGuardApp() {
                 composable(Routes.MANAGE_CARERS) {
                     ManageCarersScreen(navController = navController)
                 }
+
             }
 
             if (showBottomNav) {

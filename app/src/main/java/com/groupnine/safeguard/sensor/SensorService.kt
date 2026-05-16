@@ -31,6 +31,8 @@ class SensorService : Service(), SensorEventListener {
     private lateinit var sensorManager: SensorManager
     private var accelerometer: Sensor? = null
     private var lastTrigger: Long = 0L
+    private var baselineMagnitude: Float = 9.8f   // estimated gravity at rest
+    private var sampleCount: Int = 0
 
     @Volatile
     private var isRecording = false
@@ -136,10 +138,25 @@ class SensorService : Service(), SensorEventListener {
 
     private fun handleAccelerometer(magnitude: Float) {
         val now = System.currentTimeMillis()
-        if (now - this.lastTrigger < 3000) return
 
-        // TODO: Handle accelerometer reading
-        if (magnitude > 20f) this.enqueueWorker<Float, AccelerometerWorker>(magnitude, "motion")
+        // Build a running baseline from the first 10 readings (device at rest, ~2 seconds)
+        if (sampleCount < 10) {
+            baselineMagnitude = (baselineMagnitude * sampleCount + magnitude) / (sampleCount + 1)
+            sampleCount++
+            return
+        }
+
+        // Cooldown: don't trigger more than once every 5 seconds
+        if (now - this.lastTrigger < 5000) return
+
+        // ⚠️ FALL DETECTION THRESHOLD — adjust this value before production:
+        //   Low  (0.2f) = triggers on any slight movement, good for emulator testing
+        //   High (10f)  = triggers only on strong falls, good for real device
+        val FALL_THRESHOLD = 0.2f
+        if (magnitude > baselineMagnitude + FALL_THRESHOLD) {
+            this.lastTrigger = now
+            FallDetectionState.triggerFall()
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent) {
