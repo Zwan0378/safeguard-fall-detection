@@ -39,8 +39,14 @@ class CarerViewModel : ViewModel() {
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot == null) return@addSnapshotListener
 
-                @Suppress("UNCHECKED_CAST")
-                val seniorIds = snapshot.get("seniors") as? List<String> ?: emptyList()
+                val seniorIds = (snapshot.get("seniors") as? List<*> ?: emptyList<Any>())
+                    .mapNotNull { entry ->
+                        when (entry) {
+                            is String -> entry
+                            is Map<*, *> -> entry["uid"] as? String
+                            else -> null
+                        }
+                    }
 
                 if (seniorIds.isEmpty()) {
                     _seniors.value = emptyList()
@@ -71,9 +77,10 @@ class CarerViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val doc = firestore.collection("users").document(carerUid).get().await()
-                @Suppress("UNCHECKED_CAST")
-                val current = (doc.get("seniors") as? List<String> ?: emptyList()).toMutableList()
-                current.remove(seniorUid)
+                val current = (doc.get("seniors") as? List<*> ?: emptyList<Any>())
+                    .filterIsInstance<Map<String, Any?>>()
+                    .toMutableList()
+                current.removeAll { it["uid"] == seniorUid }
                 firestore.collection("users").document(carerUid)
                     .update("seniors", current)
                     .await()

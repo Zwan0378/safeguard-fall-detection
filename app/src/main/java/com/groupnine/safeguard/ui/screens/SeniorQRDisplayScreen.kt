@@ -34,7 +34,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.groupnine.safeguard.ui.viewmodel.SeniorPairingViewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -50,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
+import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.theme.Primary
 
 @Preview
@@ -63,10 +68,10 @@ fun SeniorQRDisplayScreenPreview() {
  * Displays the senior's QR code and pairing code for a Carer to scan.
  */
 @Composable
-fun SeniorQRDisplayScreen(
-    navController: NavController,
-    pairingCode: String = "SG-882-901"
-) {
+fun SeniorQRDisplayScreen(navController: NavController, vm: SeniorPairingViewModel = viewModel()) {
+    val pairingCode by vm.pairingCode.collectAsState()
+    val isGenerating by vm.isGenerating.collectAsState()
+    val displayCode = pairingCode ?: "Generating..."
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -145,19 +150,26 @@ fun SeniorQRDisplayScreen(
                             .background(Color.White),
                         contentAlignment = Alignment.Center
                     ) {
-                        QRCodeDisplay(pairingCode)
-
-                        QrCornerDecorations(color = MaterialTheme.colorScheme.primary)
-
-                        Text(
-                            text = "SAFE GUARD",
-                            color = Color.Black.copy(alpha = 0.6f),
-                            fontSize = 10.sp,
-                            letterSpacing = 3.sp,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 12.dp)
-                        )
+                        if (isGenerating) {
+                            Text(
+                                text = "Generating...",
+                                color = Color.Gray,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        } else {
+                            QRCodeDisplay(displayCode)
+                            QrCornerDecorations(color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = "SAFE GUARD",
+                                color = Color.Black.copy(alpha = 0.6f),
+                                fontSize = 10.sp,
+                                letterSpacing = 3.sp,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 12.dp)
+                            )
+                        }
                     }
                 }
 
@@ -170,6 +182,12 @@ fun SeniorQRDisplayScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     letterSpacing = 2.sp
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Valid for 10 minutes",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                )
                 Spacer(modifier = Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
@@ -180,10 +198,11 @@ fun SeniorQRDisplayScreen(
                             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
                             CircleShape
                         )
+                        .clickable { vm.refresh() }
                         .padding(horizontal = 24.dp, vertical = 10.dp)
                 ) {
                     Text(
-                        text = "ID: $pairingCode",
+                        text = if (isGenerating) "..." else displayCode,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,

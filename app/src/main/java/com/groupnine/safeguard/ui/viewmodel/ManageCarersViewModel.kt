@@ -35,8 +35,14 @@ class ManageCarersViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val doc = firestore.collection("users").document(uid).get().await()
-                @Suppress("UNCHECKED_CAST")
-                val carerIds = doc.get("carers") as? List<String> ?: emptyList()
+                val carerIds = (doc.get("carers") as? List<*> ?: emptyList<Any>())
+                    .mapNotNull { entry ->
+                        when (entry) {
+                            is String -> entry
+                            is Map<*, *> -> entry["uid"] as? String
+                            else -> null
+                        }
+                    }
                 val loaded = carerIds.mapNotNull { carerId ->
                     try {
                         val carerDoc = firestore.collection("users").document(carerId).get().await()
@@ -60,18 +66,20 @@ class ManageCarersViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val doc = firestore.collection("users").document(seniorUid).get().await()
-                @Suppress("UNCHECKED_CAST")
-                val current = (doc.get("carers") as? List<String> ?: emptyList()).toMutableList()
-                current.remove(carerUid)
+                val current = (doc.get("carers") as? List<*> ?: emptyList<Any>())
+                    .filterIsInstance<Map<String, Any?>>()
+                    .toMutableList()
+                current.removeAll { it["uid"] == carerUid }
                 firestore.collection("users").document(seniorUid)
                     .update("carers", current)
                     .await()
 
                 // Also remove this senior from the carer's list
                 val carerDoc = firestore.collection("users").document(carerUid).get().await()
-                @Suppress("UNCHECKED_CAST")
-                val carerSeniors = (carerDoc.get("seniors") as? List<String> ?: emptyList()).toMutableList()
-                carerSeniors.remove(seniorUid)
+                val carerSeniors = (carerDoc.get("seniors") as? List<*> ?: emptyList<Any>())
+                    .filterIsInstance<Map<String, Any?>>()
+                    .toMutableList()
+                carerSeniors.removeAll { it["uid"] == seniorUid }
                 firestore.collection("users").document(carerUid)
                     .update("seniors", carerSeniors)
                     .await()
