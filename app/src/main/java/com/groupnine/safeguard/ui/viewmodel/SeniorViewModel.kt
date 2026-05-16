@@ -7,8 +7,12 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.data.auth.SimpleProfile
 import com.groupnine.safeguard.session.Session
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -25,23 +29,44 @@ class SeniorViewModel : ViewModel() {
     private var listenerReg: ListenerRegistration? = null
 
     init {
-        listenToCarers()
+        viewModelScope.launch {
+            // Wait for session to be populated before starting listener
+            val uid = Session.currentUser.value?.uid
+                ?: Session.currentUser.filterNotNull().first().uid
+            listenToCarers(uid)
+        }
     }
 
-    private fun listenToCarers() {
-        val uid = Session.currentUser.value?.uid ?: return
-
+    private fun listenToCarers(uid: String) {
         listenerReg = firestore.collection("users").document(uid)
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot == null) return@addSnapshotListener
 
-                val carerProfiles = (snapshot.get("carers") as? List<*>)
+                val carerUids = (snapshot.get("carers") as? List<*>)
                     ?.filterIsInstance<Map<String, Any?>>()
-                    ?.mapNotNull { SimpleProfile.fromMap(it) }
+                    ?.mapNotNull { it["uid"] as? String }
                     ?: emptyList()
 
-                _carers.value = carerProfiles.map { it.toUser() }
-                _isLoading.value = false
+                if (carerUids.isEmpty()) {
+                    _carers.value = emptyList()
+                    _isLoading.value = false
+                    return@addSnapshotListener
+                }
+
+                // Fetch all carer profiles in parallel for up-to-date names
+                viewModelScope.launch {
+                    val loaded = carerUids.map { carerId ->
+                        async {
+                            try {
+                                val doc = firestore.collection("users").document(carerId).get().await()
+                                val name = doc.getString("fullName") ?: doc.getString("name") ?: "Unknown"
+                                User(uid = carerId, name = name)
+                            } catch (_: Exception) { null }
+                        }
+                    }.awaitAll().filterNotNull()
+                    _carers.value = loaded
+                    _isLoading.value = false
+                }
             }
     }
 

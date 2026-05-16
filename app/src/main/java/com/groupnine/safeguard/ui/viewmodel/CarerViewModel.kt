@@ -10,6 +10,8 @@ import com.groupnine.safeguard.data.auth.AuthRepository
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -27,14 +29,14 @@ class CarerViewModel : ViewModel() {
     private var listenerReg: ListenerRegistration? = null
 
     init {
-        loadSeniors()
+        viewModelScope.launch {
+            val uid = Session.currentUser.value?.uid
+                ?: Session.currentUser.filterNotNull().first().uid
+            loadSeniors(uid)
+        }
     }
 
-    private fun loadSeniors() {
-        val currentUser = Session.currentUser.value ?: return
-        val carerUid = currentUser.uid
-
-        // Listen for real-time updates on this carer's senior list
+    private fun loadSeniors(carerUid: String) {
         listenerReg = firestore.collection("users").document(carerUid)
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot == null) return@addSnapshotListener
