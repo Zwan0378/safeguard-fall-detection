@@ -72,6 +72,7 @@ import com.groupnine.safeguard.ScreenPreview
 import com.groupnine.safeguard.navigation.Routes
 import com.groupnine.safeguard.scanner.QRScanner.scanner
 import com.groupnine.safeguard.ui.viewmodel.CameraPreviewViewModel
+import com.groupnine.safeguard.ui.viewmodel.CarerPairingViewModel
 
 @Preview
 @Composable
@@ -88,9 +89,13 @@ fun CarerScanQRScreenPreview() {
 @Composable
 fun CarerScanQRScreen(
     navController: NavController,
-    viewModel: CameraPreviewViewModel = viewModel()
+    viewModel: CameraPreviewViewModel = viewModel(),
+    pairingVm: CarerPairingViewModel = viewModel()
 ) {
     var pairingCode by remember { mutableStateOf("") }
+    var isPairing by remember { mutableStateOf(false) }
+    var resultMessage by remember { mutableStateOf<String?>(null) }
+    var resultSuccess by remember { mutableStateOf(false) }
     val darkBg = Color(0xFF05111E)
 
     Box(
@@ -200,7 +205,7 @@ fun CarerScanQRScreen(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = "Use the 8-digit code shown on the Senior's screen",
+                        text = "Use the code shown on the Senior's screen (e.g. AB-123-456)",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -212,27 +217,56 @@ fun CarerScanQRScreen(
 
                     PillCodeInput(
                         value = pairingCode,
-                        onValueChange = { if (it.length <= 8) pairingCode = it },
+                        onValueChange = { if (it.length <= 10) pairingCode = it.uppercase() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 360.dp)
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Result message
+                    resultMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            fontSize = 13.sp,
+                            color = if (resultSuccess) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     // PAIR button
+                    val canPair = pairingCode.trim().isNotEmpty() && !isPairing
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 360.dp)
                             .shadow(
-                                elevation = 10.dp,
+                                elevation = if (canPair) 10.dp else 0.dp,
                                 shape = RoundedCornerShape(24.dp),
                                 spotColor = MaterialTheme.colorScheme.primary
                             )
                             .clip(RoundedCornerShape(24.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable { navController.popBackStack() }
+                            .background(
+                                if (canPair) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                            )
+                            .then(
+                                if (canPair) Modifier.clickable {
+                                    isPairing = true
+                                    resultMessage = null
+                                    pairingVm.pairWithSenior(pairingCode.trim()) { success, message ->
+                                        isPairing = false
+                                        resultSuccess = success
+                                        resultMessage = message
+                                        if (success) navController.popBackStack()
+                                    }
+                                } else Modifier
+                            )
                             .padding(vertical = 14.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -240,13 +274,15 @@ fun CarerScanQRScreen(
                             Icon(
                                 imageVector = Icons.Filled.Link,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = if (canPair) MaterialTheme.colorScheme.onPrimary
+                                       else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "PAIR",
-                                color = MaterialTheme.colorScheme.onPrimary,
+                                text = if (isPairing) "Pairing..." else "PAIR",
+                                color = if (canPair) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp
@@ -486,7 +522,7 @@ private fun PillCodeInput(
             Box(modifier = Modifier.weight(1f)) {
                 if (value.isEmpty()) {
                     Text(
-                        text = "Enter 8-digit code",
+                        text = "e.g. AB-123-456",
                         color = MaterialTheme.colorScheme.outline,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
