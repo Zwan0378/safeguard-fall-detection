@@ -16,6 +16,7 @@ import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlin.text.toDoubleOrNull
 
 class NotificationService : FirebaseMessagingService() {
     private val authRepository = AuthRepository()
@@ -46,13 +47,17 @@ class NotificationService : FirebaseMessagingService() {
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-
         val type = message.data["type"]
-        val uid = message.data["uid"]
-        val latitude = message.data["latitude"]?.toDoubleOrNull()
-        val longitude = message.data["longitude"]?.toDoubleOrNull()
+        if (type == "SOS") this.onSosMessage(message)
 
-        if (type != "SOS" || latitude == null || longitude == null) return
+    }
+
+    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
+    private fun onSosMessage(message: RemoteMessage) {
+        val uid = message.data["uid"] ?: return
+        val latitude = message.data["latitude"]?.toDoubleOrNull() ?: return
+        val longitude = message.data["longitude"]?.toDoubleOrNull() ?: return
+
         val senior = Session.currentUser.value?.seniors?.find { uid == it.uid } ?: return
 
         senior.status = Status.ALERT

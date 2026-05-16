@@ -49,7 +49,7 @@ class SensorService : Service(), SensorEventListener {
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     private fun startMicrophone() {
-        val sampleRate = 44100
+        val sampleRate = 16000
         val bufferSize = AudioRecord.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_IN_MONO,
@@ -68,10 +68,10 @@ class SensorService : Service(), SensorEventListener {
         this.isRecording = true
 
         // Run in thread to avoid blocking main thread
-        Thread { this.handleMicrophone(bufferSize, sampleRate) }.start()
+        Thread { this.handleMicrophone(bufferSize) }.start()
     }
 
-    private fun handleMicrophone(bufferSize: Int, sampleRate: Int) {
+    private fun handleMicrophone(bufferSize: Int, sampleRate: Int = 16000) {
         val buffer = ShortArray(bufferSize / 2)
         val windowSamples = ArrayDeque<Short>()
         val windowSize = sampleRate * 5
@@ -97,7 +97,7 @@ class SensorService : Service(), SensorEventListener {
             // Write recording snippet to file
             if (rms > 2000 && !recordingTriggered) {
                 recordingTriggered = true
-                tempFile = File(filesDir, "audio_${System.currentTimeMillis()}.pcm")
+                tempFile = File(filesDir, "audio_${System.currentTimeMillis()}.wav")
                 output = tempFile.outputStream()
 
                 for (sample in windowSamples) {
@@ -192,8 +192,8 @@ class SensorService : Service(), SensorEventListener {
         }
 
         return NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Monitoring sensors")
-            .setContentText("Running in background")
+            .setContentTitle("Monitoring your health")
+            .setContentText("Running in the background")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .build()
     }

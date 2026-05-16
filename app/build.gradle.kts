@@ -52,7 +52,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.work.runtime.ktx)
-    implementation(libs.tensorflow.lite)
 
     // Firebase
     implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
@@ -78,6 +77,10 @@ dependencies {
     implementation(libs.androidx.camera.compose)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+
+    // Audio ML Model
+    implementation(libs.jtransforms)
+    implementation(libs.tensorflow.lite)
 
     // Map + GPS
     implementation(libs.osmdroid.android)
