@@ -24,8 +24,6 @@ import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.components.SafeGuardBottomNav
 import com.groupnine.safeguard.ui.components.SafeGuardTopBar
 import com.groupnine.safeguard.ui.screens.CarerScanQRScreen
-import com.groupnine.safeguard.ui.screens.ForHelpScreen
-import com.groupnine.safeguard.ui.screens.SpeedometerScreen
 import com.groupnine.safeguard.ui.screens.ChangePasswordScreen
 import com.groupnine.safeguard.ui.screens.DashboardScreen
 import com.groupnine.safeguard.ui.screens.EditProfileScreen
@@ -57,8 +55,6 @@ object Routes {
     const val CARER_SCAN_QR = "carer_scan_qr"
     const val MANAGE_SENIORS = "manage_seniors"
     const val MANAGE_CARERS = "manage_carers"
-    const val FOR_HELP = "for_help"
-    const val SPEEDOMETER = "speedometer"
 }
 
 private val bottomNavScreens = setOf(
@@ -75,9 +71,7 @@ private val topBarOnlyScreens = setOf(
     Routes.HOW_TO_PAIR,
     Routes.MANAGE_SENIORS,
     Routes.MANAGE_CARERS,
-    Routes.EMERGENCY_HISTORY,
-    Routes.FOR_HELP,
-    Routes.SPEEDOMETER
+    Routes.EMERGENCY_HISTORY
 )
 
 private val topBarScreens = setOf(
@@ -172,12 +166,7 @@ fun SafeGuardApp() {
                 composable(Routes.MANAGE_CARERS) {
                     ManageCarersScreen(navController = navController)
                 }
-                composable(Routes.FOR_HELP) {
-                    ForHelpScreen(navController = navController)
-                }
-                composable(Routes.SPEEDOMETER) {
-                    SpeedometerScreen(navController = navController)
-                }
+
             }
 
             if (showBottomNav) {
