@@ -39,9 +39,7 @@ import com.groupnine.safeguard.location.LocationHelper
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -63,6 +61,7 @@ class SensorService : Service(), SensorEventListener {
 
     private var baseline = 100.0
     private val alpha = 0.01
+    private var lastEnqueueTime = 0L
 
     private var recordingTriggered = false
     private var tempFile: File? = null
@@ -145,10 +144,18 @@ class SensorService : Service(), SensorEventListener {
         val buffer = ShortArray(bufferSize / 2)
         var spikeState = 0
         var spikeTime = 0L
+        var shouldSend = false
 
         while (this.isRecording) {
             val read = this.audioRecord?.read(buffer, 0, buffer.size) ?: 0
-            if (read <= 0) continue
+            if (read < 0) {
+                Log.e("SafeGuard", "AudioRecord error: $read, state=${audioRecord?.state}")
+                continue
+            }
+            if (read == 0) {
+                Log.w("SafeGuard", "AudioRecord returned 0 (no audio data)")
+                continue
+            }
 
             for (i in 0 until read) {
                 ringBuffer[ringIndex] = buffer[i]
@@ -178,39 +185,46 @@ class SensorService : Service(), SensorEventListener {
 
             if (spikeState == 1 && now - spikeTime > 300) {
                 spikeState = 0
-                if (!recordingTriggered && ringFilled > 0) {
-                    recordingTriggered = true
-
-                    val name = "audio_${System.currentTimeMillis()}.pcm"
-                    Log.i("SafeGuard", "Saving 5s audio buffer to $name")
-
-                    tempFile = File(filesDir, name)
-                    output = tempFile!!.outputStream()
-
-                    val outputArray = ShortArray(ringFilled)
-
-                    var j = ringIndex - ringFilled
-                    if (j < 0) j += BUFFER_SIZE
-
-                    for (i in 0 until max(ringFilled, 1)) {
-                        outputArray[i] = ringBuffer[(j + i) % BUFFER_SIZE]
-                    }
-
-                    val byteBuffer = ByteBuffer
-                        .allocate(ringFilled * 2)
-                        .order(ByteOrder.LITTLE_ENDIAN)
-                    for (s in outputArray) {
-                        byteBuffer.putShort(s)
-                    }
-                    output!!.write(byteBuffer.array())
-
-                    enqueueWorker<String, AudioWorker>(tempFile!!.absolutePath, "audio")
+                if (ringFilled > 0) {
+                    shouldSend = true
                 }
+            }
+
+            val canEnqueue = now - lastEnqueueTime >= ENQUEUE_COOLDOWN_MS
+            if (!recordingTriggered && canEnqueue && shouldSend) {
+                recordingTriggered = true
+                lastEnqueueTime = now
+                shouldSend = false
+
+                val name = "audio_${now}.pcm"
+                Log.i("SafeGuard", "Saving 5s audio buffer to $name")
+
+                tempFile = File(filesDir, name)
+                output = tempFile!!.outputStream()
+
+                val outputArray = ShortArray(ringFilled)
+
+                var j = ringIndex - ringFilled
+                if (j < 0) j += BUFFER_SIZE
+
+                for (i in 0 until max(ringFilled, 1)) {
+                    outputArray[i] = ringBuffer[(j + i) % BUFFER_SIZE]
+                }
+
+                val byteBuffer = ByteBuffer
+                    .allocate(ringFilled * 2)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                for (s in outputArray) {
+                    byteBuffer.putShort(s)
+                }
+                output!!.write(byteBuffer.array())
+                output!!.close()
+                output = null
+
+                enqueueWorker<String, AudioWorker>(tempFile!!.absolutePath, "audio")
 
                 recordingTriggered = false
                 tempFile = null
-                output?.close()
-                output = null
             }
         }
 
@@ -342,6 +356,7 @@ class SensorService : Service(), SensorEventListener {
         this.audioRecord = null
 
         this.sensorManager.unregisterListener(this)
+        AudioModel.close()
         super.onDestroy()
     }
 
@@ -373,5 +388,6 @@ class SensorService : Service(), SensorEventListener {
         private const val SAMPLE_RATE = 16000
         private const val WINDOW_SECONDS = 5
         private const val BUFFER_SIZE = SAMPLE_RATE * WINDOW_SECONDS
+        private const val ENQUEUE_COOLDOWN_MS = 5000L
     }
 }
