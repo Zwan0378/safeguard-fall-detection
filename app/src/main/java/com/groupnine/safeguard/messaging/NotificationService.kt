@@ -2,9 +2,6 @@ package com.groupnine.safeguard.messaging
 
 import android.Manifest
 import android.R.drawable.ic_notification_overlay
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
@@ -17,7 +14,6 @@ import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlin.text.toDoubleOrNull
 
 class NotificationService : FirebaseMessagingService() {
     private val authRepository = AuthRepository()

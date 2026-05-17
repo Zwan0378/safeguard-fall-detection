@@ -4,12 +4,9 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,7 +31,6 @@ import com.groupnine.safeguard.location.LocationHelper
 import com.groupnine.safeguard.navigation.Routes
 import com.groupnine.safeguard.navigation.SafeGuardApp
 import com.groupnine.safeguard.ui.theme.SafeGuardTheme
-import androidx.core.net.toUri
 
 class MainActivity : ComponentActivity() {
     private lateinit var navController: NavHostController
