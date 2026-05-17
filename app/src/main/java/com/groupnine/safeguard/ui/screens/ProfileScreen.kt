@@ -34,14 +34,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -52,10 +53,14 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.google.firebase.auth.FirebaseAuth
 import com.groupnine.safeguard.ScreenPreview
+import com.groupnine.safeguard.data.PreferencesRepository
+import com.groupnine.safeguard.data.local.AppDatabase
 import com.groupnine.safeguard.navigation.Routes
 import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.theme.LocalDarkMode
 import com.groupnine.safeguard.ui.viewmodel.ProfileViewModel
+import kotlinx.coroutines.launch
+
 
 @Preview
 @Composable
@@ -68,7 +73,14 @@ fun ProfileScreen(
     navController: NavController,
     profileViewModel: ProfileViewModel = viewModel()
 ) {
-    var notificationsOn by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val prefsRepo = remember {
+        PreferencesRepository(AppDatabase.getInstance(context).appPreferencesDao())
+    }
+    val prefs by prefsRepo.observePreferences().collectAsState(initial = null)
+    val notificationsOn = prefs?.notificationsEnabled ?: true
+
     val darkModeState = LocalDarkMode.current
 
     val profile by profileViewModel.profile.collectAsStateWithLifecycle()
@@ -218,13 +230,21 @@ fun ProfileScreen(
                 trailing = {
                     Switch(
                         checked = notificationsOn,
-                        onCheckedChange = { notificationsOn = it },
+                        onCheckedChange = { newValue ->
+                            coroutineScope.launch {
+                                prefsRepo.setNotifications(newValue)
+                            }
+                        },
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = MaterialTheme.colorScheme.primary
                         )
                     )
                 },
-                onClick = { notificationsOn = !notificationsOn }
+                onClick = {
+                    coroutineScope.launch {
+                        prefsRepo.setNotifications(!notificationsOn)
+                    }
+                }
             )
 
             HorizontalDivider(
