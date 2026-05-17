@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.groupnine.safeguard.data.User
-import com.groupnine.safeguard.data.auth.SimpleProfile
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll

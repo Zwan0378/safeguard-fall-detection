@@ -3,7 +3,6 @@ package com.groupnine.safeguard.sensor
 import android.content.Context
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import org.jtransforms.fft.DoubleFFT_1D
 import org.tensorflow.lite.Interpreter
 import java.io.File
@@ -34,15 +33,9 @@ class AudioWorker(context: Context, params: WorkerParameters) : Worker(context, 
                 predictions.add(output[0][0])
             }
 
-            val probability = predictions.maxOrNull() ?: 0f
             val fallDetected = detectFall(predictions)
 
-            return Result.success(
-                workDataOf(
-                    "fall" to fallDetected,
-                    "confidence" to probability
-                )
-            )
+            return Result.success()
         }
         finally {
             model?.close()

@@ -80,7 +80,7 @@ dependencies {
 
     // Audio ML Model
     implementation(libs.jtransforms)
-    implementation(libs.tensorflow.lite)
+    implementation(libs.litert)
 
     // Map + GPS
     implementation(libs.osmdroid.android)

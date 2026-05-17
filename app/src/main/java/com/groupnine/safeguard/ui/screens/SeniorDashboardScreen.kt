@@ -75,7 +75,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
-import com.groupnine.safeguard.data.Status
 import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.navigation.Routes
 import com.groupnine.safeguard.sensor.SensorService

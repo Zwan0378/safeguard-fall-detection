@@ -117,7 +117,7 @@ class SensorService : Service(), SensorEventListener {
 
                 if (windowSamples.size >= windowSize) {
                     output?.close()
-                    enqueueWorker<String, AudioWorker>(tempFile!!.absolutePath, "audio")
+                    this.enqueueWorker<String, AudioWorker>(tempFile!!.absolutePath, "audio")
 
                     recordingTriggered = false
                     tempFile = null
@@ -155,7 +155,7 @@ class SensorService : Service(), SensorEventListener {
         val FALL_THRESHOLD = 0.2f
         if (magnitude > baselineMagnitude + FALL_THRESHOLD) {
             this.lastTrigger = now
-            FallDetectionState.triggerFall()
+            this.enqueueWorker<Float, AccelerometerWorker>(magnitude, "motion")
         }
     }
 
