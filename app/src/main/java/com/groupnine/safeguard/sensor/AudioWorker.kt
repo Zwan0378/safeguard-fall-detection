@@ -26,6 +26,7 @@ class AudioWorker(context: Context, params: WorkerParameters) : Worker(context, 
             val windows = preprocessAudio(audioFile)
             val predictions = mutableListOf<Float>()
 
+            Log.i("SafeGuard", "Running model on audio")
             for (window in windows) {
                 val output = Array(1){ FloatArray(1) }
                 model.run(window, output)

@@ -44,6 +44,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -139,12 +140,13 @@ class SensorService : Service(), SensorEventListener {
         Thread { this.handleMicrophone(bufferSize) }.start()
     }
 
-    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
+    @RequiresPermission(allOf= [Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS])
     private fun handleMicrophone(bufferSize: Int) {
         val buffer = ShortArray(bufferSize / 2)
         var spikeState = 0
         var spikeTime = 0L
         var shouldSend = false
+        var silentReads = 0
 
         while (this.isRecording) {
             val read = this.audioRecord?.read(buffer, 0, buffer.size) ?: 0
@@ -154,6 +156,30 @@ class SensorService : Service(), SensorEventListener {
             }
             if (read == 0) {
                 Log.w("SafeGuard", "AudioRecord returned 0 (no audio data)")
+                continue
+            }
+
+            var maxSample = 0
+            for (i in 0 until read) {
+                maxSample = max(maxSample, abs(buffer[i].toInt()))
+            }
+
+            if (maxSample == 0) silentReads++
+            else silentReads = 0
+
+            if (silentReads > 50) {
+                this.audioRecord?.stop()
+                this.audioRecord?.release()
+
+                this.audioRecord = AudioRecord(
+                    MediaRecorder.AudioSource.UNPROCESSED,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferSize
+                )
+
+                this.audioRecord?.startRecording()
                 continue
             }
 
@@ -172,6 +198,7 @@ class SensorService : Service(), SensorEventListener {
 
             if (spikeState == 0) {
                 baseline = baseline * (1 - alpha) + rms * alpha
+                baseline = baseline.coerceAtLeast(100.0)
             }
             val spikeThreshold = baseline * 3.0
             val now = System.currentTimeMillis()
