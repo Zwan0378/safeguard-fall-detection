@@ -41,9 +41,6 @@
             android:foregroundServiceType="microphone|location"
             android:exported="false" />
         <service
-            android:name=".sensor.EmergencyOverlayService"
-            android:exported="false" />
-        <service
             android:name=".messaging.NotificationService"
             android:exported="false">
             <intent-filter>
