@@ -247,7 +247,7 @@ internal fun CarerModeContent(navController: NavController) {
             items(seniors.filter { it.status == Status.ALERT }) { alertSenior ->
                 FallAlertCard(
                     seniorName = alertSenior.name,
-                    onClick = { navController.navigate(Routes.EMERGENCY_REPORTING) }
+                    onClick = { navController.navigate(Routes.ALERT_RECEIVED) }
                 )
                 Spacer(modifier = Modifier.height(10.dp))
             }
@@ -285,7 +285,7 @@ private fun PatientCard(
     isEditing: Boolean
 ) {
     val isCritical = user.status == Status.ALERT
-    val onClick = if (isCritical) {{ navController.navigate(Routes.EMERGENCY_REPORTING) }} else {{}}
+    val onClick = if (isCritical) {{ navController.navigate(Routes.ALERT_RECEIVED) }} else {{}}
     val cardColour = if (isCritical) Color(0xFFF2DADE) else MaterialTheme.colorScheme.surface
 
     Card(
