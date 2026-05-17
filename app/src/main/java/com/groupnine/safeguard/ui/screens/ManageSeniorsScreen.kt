@@ -201,7 +201,8 @@ fun ManageSeniorsScreen(navController: NavController) {
                 TextButton(
                     onClick = {
                         seniors.remove(target)
-                        user?.seniors?.remove(target)
+                        // TODO: persist the unbind to ActiveUser / Session
+                        // e.g. Session.currentUser.value?.removeSenior(target)
                         pendingUnbind = null
                     }
                 ) {
