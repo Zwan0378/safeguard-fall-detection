@@ -75,8 +75,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.groupnine.safeguard.data.IncidentTypes
 import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.navigation.Routes
+import com.groupnine.safeguard.sensor.EmergencySessionManager
 import com.groupnine.safeguard.sensor.SensorService
 import com.groupnine.safeguard.ui.theme.GradientEnd
 import com.groupnine.safeguard.ui.theme.GradientStart
@@ -143,6 +145,7 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm
         if (hasAllPermissions) {
             // SOS Button — requires a 2.5-second press-and-hold before firing
             PulsingSOSButton(gradient = gradient, onClick = {
+                EmergencySessionManager.startCountdown(IncidentTypes.MANUAL_SOS)
                 navController.navigate(Routes.EMERGENCY_PROMPT)
             })
         } else {

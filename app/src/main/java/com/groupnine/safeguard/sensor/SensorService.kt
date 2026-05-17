@@ -18,7 +18,9 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresPermission
@@ -30,6 +32,11 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.groupnine.safeguard.MainActivity
 import com.groupnine.safeguard.R
+import com.groupnine.safeguard.data.IncidentRepository
+import com.groupnine.safeguard.data.IncidentTypes
+import com.groupnine.safeguard.data.local.AppDatabase
+import com.groupnine.safeguard.location.LocationHelper
+import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.guava.await
@@ -80,6 +87,30 @@ class SensorService : Service(), SensorEventListener {
 
         this.startAccelerometer()
         this.startMicrophone()
+
+        EmergencySessionManager.onFinalTrigger = { type ->
+            CoroutineScope(Dispatchers.IO).launch {
+                Log.i("SafeGuard", "Sending SOS Broadcast")
+
+                val activeUser = Session.currentUser.value
+                val seniorName = activeUser?.name ?: "Unknown"
+                val carerUids = activeUser?.carers?.map { it.uid } ?: emptyList()
+
+                val location = LocationHelper.getCurrentLocation(applicationContext)
+                val locationString = location?.let { "${it.latitude},${it.longitude}" }
+
+                // TODO Launch cloud function for sos notification
+
+                val dao = AppDatabase.getInstance(applicationContext).incidentDao()
+                val repo = IncidentRepository(dao)
+                repo.recordIncident(
+                    type = type,
+                    seniorName = seniorName,
+                    location = locationString,
+                    carerUids = carerUids
+                )
+            }
+        }
 
         return START_STICKY
     }
@@ -238,22 +269,19 @@ class SensorService : Service(), SensorEventListener {
         val manager = WorkManager.getInstance(this)
 
         manager.enqueue(request)
-        CoroutineScope(Dispatchers.IO).launch {
-            val info = manager.getWorkInfoById(request.id).await()
-
-            val fallDetected = info?.outputData?.getBoolean("fall_detected", false)
-            if (fallDetected == true) {
-                withContext(Dispatchers.Main) {
-                    openEmergencyPrompt()
-                }
+        Handler(Looper.getMainLooper()).post {
+            manager.getWorkInfoByIdLiveData(request.id).observeForever { info ->
+                val fallDetected = info?.outputData?.getBoolean("fall_detected", false)
+                val type = (info?.outputData?.keyValueMap?.get("type") ?: IncidentTypes.MANUAL_SOS) as String
+                if (fallDetected == true) openEmergencyPrompt(type)
             }
         }
     }
 
     @SuppressLint("FullScreenIntentPolicy")
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
-    private fun openEmergencyPrompt() {
-        EmergencySessionManager.startCountdown()
+    private fun openEmergencyPrompt(type: String) {
+        EmergencySessionManager.startCountdown(type)
 
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

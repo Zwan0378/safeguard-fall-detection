@@ -7,6 +7,7 @@ import androidx.annotation.RequiresPermission
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.groupnine.safeguard.data.IncidentTypes
 import org.jtransforms.fft.DoubleFFT_1D
 import org.tensorflow.lite.Interpreter
 import java.io.File
@@ -43,7 +44,10 @@ class AudioWorker(context: Context, params: WorkerParameters) : Worker(context, 
             if (fallDetected) {
                 Log.i("SafeGuard", "Detected fall from microphone")
             }
-            return Result.success(workDataOf("fall_detected" to fallDetected))
+            return Result.success(workDataOf(
+                "fall_detected" to fallDetected,
+                "type" to IncidentTypes.AUDIO_ALERT
+            ))
         }
         catch (e: Exception) {
             Log.e("SafeGuard", e.toString())
