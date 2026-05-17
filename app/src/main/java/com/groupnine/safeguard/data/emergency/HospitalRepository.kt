@@ -15,7 +15,6 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 
-
 data class OverpassResponse(
     val elements: List<OverpassElement> = emptyList()
 )
@@ -34,6 +33,7 @@ data class OverpassTags(
 )
 
 // ===== Retrofit service interface =====
+// The Overpass interpreter takes a free-form OverpassQL string in the `data` query parameter.
 interface OverpassApi {
     @GET("api/interpreter")
     suspend fun queryHospitals(@Query("data") query: String): OverpassResponse
