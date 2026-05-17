@@ -1,11 +1,17 @@
 package com.groupnine.safeguard.sensor
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.app.ActivityOptions
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -15,16 +21,25 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
+import android.util.Log
+import android.view.LayoutInflater
+import android.view.WindowManager
+import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.ListenableWorker
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.groupnine.safeguard.MainActivity
 import com.groupnine.safeguard.R
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.sqrt
 
 // Sensor Foreground Service to register sensor listeners
 class SensorService : Service(), SensorEventListener {
@@ -38,19 +53,29 @@ class SensorService : Service(), SensorEventListener {
     private var isRecording = false
     private var audioRecord: AudioRecord? = null
 
-    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    override fun onCreate() {
-        super.onCreate()
+    @RequiresPermission(allOf=arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            this.startForeground(
+                1,
+                createNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+        }
+        else {
+            this.startForeground(1, createNotification())
+        }
 
-        this.startForeground(1, createNotification())
-
-        // Start recording accelerometer and microphone sensor data
         this.startAccelerometer()
         this.startMicrophone()
+
+        return START_STICKY
     }
 
-    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    @RequiresPermission(allOf=arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
     private fun startMicrophone() {
+        if (this.isRecording) return
+
         val sampleRate = 16000
         val bufferSize = AudioRecord.getMinBufferSize(
             sampleRate,
@@ -73,6 +98,7 @@ class SensorService : Service(), SensorEventListener {
         Thread { this.handleMicrophone(bufferSize) }.start()
     }
 
+    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     private fun handleMicrophone(bufferSize: Int, sampleRate: Int = 16000) {
         val buffer = ShortArray(bufferSize / 2)
         val windowSamples = ArrayDeque<Short>()
@@ -99,20 +125,19 @@ class SensorService : Service(), SensorEventListener {
             // Write recording snippet to file
             if (rms > 2000 && !recordingTriggered) {
                 recordingTriggered = true
-                tempFile = File(filesDir, "audio_${System.currentTimeMillis()}.wav")
+                tempFile = File(filesDir, "audio_${System.currentTimeMillis()}.pcm")
                 output = tempFile.outputStream()
 
                 for (sample in windowSamples) {
-                    val bytes = ByteBuffer.allocate(2)
+                    val bytes = ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN)
                     bytes.putShort(sample)
                     output.write(bytes.array())
                 }
             }
 
             if (recordingTriggered) {
-                val bytes = ByteBuffer.allocate(read * 2)
+                val bytes = ByteBuffer.allocate(read * 2).order(ByteOrder.LITTLE_ENDIAN)
                 for (i in 0 until read) { bytes.putShort(buffer[i]) }
-
                 output?.write(bytes.array())
 
                 if (windowSamples.size >= windowSize) {
@@ -136,6 +161,7 @@ class SensorService : Service(), SensorEventListener {
         this.sensorManager.registerListener(this, this.accelerometer, SensorManager.SENSOR_DELAY_NORMAL)
     }
 
+    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     private fun handleAccelerometer(magnitude: Float) {
         val now = System.currentTimeMillis()
 
@@ -159,6 +185,7 @@ class SensorService : Service(), SensorEventListener {
         }
     }
 
+    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
 
@@ -167,27 +194,89 @@ class SensorService : Service(), SensorEventListener {
         val y = event.values[1]
         val z = event.values[2]
 
-        val magnitude = kotlin.math.sqrt(x * x + y * y + z * z)
+        val magnitude = sqrt(x * x + y * y + z * z)
         this.handleAccelerometer(magnitude)
     }
 
     // Generic worker queueing function
+    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     private inline fun <T, reified W : ListenableWorker> enqueueWorker(value: T, name: String) {
         val data = workDataOf(name to value)
         val request = OneTimeWorkRequestBuilder<W>().setInputData(data).build()
-        WorkManager.getInstance(this).enqueue(request)
+        val manager = WorkManager.getInstance(this)
+
+        manager.enqueue(request)
+        manager.getWorkInfoByIdLiveData(request.id).observeForever { info ->
+            if (info?.state?.isFinished != true) return@observeForever
+            val fallDetected = info.outputData.getBoolean("fall_detected", false)
+            if (fallDetected) openEmergencyPrompt()
+        }
+    }
+
+    @SuppressLint("FullScreenIntentPolicy")
+    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
+    private fun openEmergencyPrompt() {
+        EmergencySessionManager.startCountdown()
+
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("navigate_to", "emergency_prompt")
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            1002,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(this, "emergency_channel")
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Fall detected")
+            .setContentText("Checking for emergency")
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setFullScreenIntent(pendingIntent, true)
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .build()
+
+        NotificationManagerCompat.from(this).notify(1002, notification)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    override fun onDestroy() {
-        this.sensorManager.unregisterListener(this)
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val restartIntent = Intent(applicationContext, SensorService::class.java)
+        restartIntent.setPackage(packageName)
 
+        val restartService = PendingIntent.getService(
+            this,
+            1,
+            restartIntent,
+            PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val alarmManager = getSystemService(ALARM_SERVICE) as AlarmManager
+        alarmManager.set(
+            AlarmManager.ELAPSED_REALTIME,
+            SystemClock.elapsedRealtime() + 1000,
+            restartService
+        )
+
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
         this.isRecording = false
+
         this.audioRecord?.stop()
         this.audioRecord?.release()
         this.audioRecord = null
 
+        this.sensorManager.unregisterListener(this)
         super.onDestroy()
     }
 

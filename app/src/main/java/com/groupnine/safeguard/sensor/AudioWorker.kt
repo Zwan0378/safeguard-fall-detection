@@ -1,8 +1,12 @@
 package com.groupnine.safeguard.sensor
 
+import android.Manifest
 import android.content.Context
+import android.util.Log
+import androidx.annotation.RequiresPermission
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import org.jtransforms.fft.DoubleFFT_1D
 import org.tensorflow.lite.Interpreter
 import java.io.File
@@ -16,6 +20,7 @@ import kotlin.math.log10
 class AudioWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     private var model: Interpreter? = null
 
+    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     override fun doWork(): Result {
         val path = inputData.getString("audio") ?: return Result.failure()
         val audioFile = File(path)
@@ -34,8 +39,14 @@ class AudioWorker(context: Context, params: WorkerParameters) : Worker(context, 
             }
 
             val fallDetected = detectFall(predictions)
-
-            return Result.success()
+            if (fallDetected) {
+                Log.i("SafeGuard", "Detected fall from microphone")
+            }
+            return Result.success(workDataOf("fall_detected" to fallDetected))
+        }
+        catch (e: Exception) {
+            Log.e("SafeGuard", e.toString())
+            return Result.failure()
         }
         finally {
             model?.close()
@@ -44,7 +55,7 @@ class AudioWorker(context: Context, params: WorkerParameters) : Worker(context, 
     }
 
     private fun preprocessAudio(file: File): List<Array<Array<Array<FloatArray>>>> {
-        val audio = readWav(file)
+        val audio = readAudio(file)
         val windowSamples = (WINDOW_SIZE * SR).toInt()
         val hopSamples = (HOP_SIZE * SR).toInt()
         val windows = mutableListOf<Array<Array<Array<FloatArray>>>>()
@@ -52,7 +63,7 @@ class AudioWorker(context: Context, params: WorkerParameters) : Worker(context, 
 
         while (start+windowSamples <= audio.size) {
             val segment = audio.copyOfRange(start, start + windowSamples)
-            val energy = segment.map { it*it }.average()
+            val energy = segment.map { it * it }.average()
 
             if (energy > SILENCE_THRESHOLD) {
                 val mel = generateMelSpectrogram(segment)
@@ -70,7 +81,7 @@ class AudioWorker(context: Context, params: WorkerParameters) : Worker(context, 
         return windows
     }
 
-    private fun readWav(file: File): FloatArray {
+    private fun readAudio(file: File): FloatArray {
         val bytes = file.readBytes()
         val pcm = ByteBuffer.wrap(bytes, 44, bytes.size-44)
             .order(ByteOrder.LITTLE_ENDIAN)

@@ -1,12 +1,22 @@
 package com.groupnine.safeguard
 
 import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,15 +26,33 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.data.PreferencesRepository
 import com.groupnine.safeguard.data.local.AppDatabase
 import com.groupnine.safeguard.location.LocationHelper
+import com.groupnine.safeguard.navigation.Routes
 import com.groupnine.safeguard.navigation.SafeGuardApp
 import com.groupnine.safeguard.ui.theme.SafeGuardTheme
+import androidx.core.net.toUri
 
 class MainActivity : ComponentActivity() {
+    private lateinit var navController: NavHostController
+    private var pendingDestination: String? = null
+
+    @RequiresApi(Build.VERSION_CODES.O)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        createSosAlertsChannel()
+        createEmergencyPromptChannel()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+
+        handleIntent(intent)
 
         enableEdgeToEdge()
 
@@ -77,8 +105,73 @@ class MainActivity : ComponentActivity() {
             }
 
             SafeGuardTheme(darkModeState = darkModeState) {
-                SafeGuardApp()
+                this.navController = rememberNavController()
+                SafeGuardApp(this.navController)
+
+                LaunchedEffect(this.navController) {
+                    tryNavigate()
+                }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        Log.i("SafeGuard", "Handling intent")
+        val destination = intent?.getStringExtra("navigate_to")
+        if (destination != null) {
+            pendingDestination = destination
+            tryNavigate()
+        }
+    }
+
+    private fun tryNavigate() {
+        val destination = pendingDestination ?: return
+        if (!::navController.isInitialized) return
+
+        Log.i("SafeGuard", "Trying to navigate to emergency prompt")
+        when (destination) {
+            "emergency_prompt" -> {
+                navController.navigate(Routes.EMERGENCY_PROMPT) {
+                    launchSingleTop = true
+                    popUpTo(navController.graph.startDestinationId)
+                }
+            }
+        }
+
+        pendingDestination = null
+    }
+
+    private fun createSosAlertsChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Log.i("SafeGuard", "Creating sos channel")
+            val channel = NotificationChannel(
+                "sos_alerts",
+                "sos_alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            )
+
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun createEmergencyPromptChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "emergency_channel",
+                "emergency_channel",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
         }
     }
 }

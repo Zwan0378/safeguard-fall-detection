@@ -12,13 +12,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
 import com.google.firebase.auth.FirebaseAuth
-import com.groupnine.safeguard.data.ActiveUser
-import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.data.auth.AuthRepository
 import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.components.SafeGuardBottomNav
@@ -81,8 +79,7 @@ private val topBarScreens = setOf(
 ) + topBarOnlyScreens
 
 @Composable
-fun SafeGuardApp() {
-    val navController = rememberNavController()
+fun SafeGuardApp(navController: NavHostController) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Routes.LOGIN
 
