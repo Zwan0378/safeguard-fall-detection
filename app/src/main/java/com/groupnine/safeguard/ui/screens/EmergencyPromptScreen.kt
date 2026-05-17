@@ -35,12 +35,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,9 +57,9 @@ import com.groupnine.safeguard.data.IncidentRepository
 import com.groupnine.safeguard.data.IncidentTypes
 import com.groupnine.safeguard.data.local.AppDatabase
 import com.groupnine.safeguard.location.LocationHelper
+import com.groupnine.safeguard.sensor.EmergencySessionManager
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 
@@ -77,19 +74,13 @@ fun EmergencyPromptScreen(navController: NavController) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var countdown by remember { mutableIntStateOf(5) }
-    var isCancelled by remember { mutableStateOf(false) }
-    var isSent by remember { mutableStateOf(false) }
+    val state by EmergencySessionManager.state.collectAsState()
 
     LaunchedEffect(Unit) {
-        while (countdown > 0 && !isCancelled) {
-            delay(1000L)
-            if (!isCancelled) countdown--
-        }
         // Countdown finished without cancellation → mark SOS as sent + record incident.
         // Page stays on this screen; the circle switches to "SOS SENT".
-        if (!isCancelled) {
-            isSent = true
+        if (!state.cancelled && state.triggerFinalAction) {
+            EmergencySessionManager.cancel()
             recordSosIncident(context, coroutineScope)
         }
     }
@@ -152,7 +143,7 @@ fun EmergencyPromptScreen(navController: NavController) {
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = if (isCancelled) "Alert Cancelled" else "Calling for Help",
+                text = if (state.cancelled) "Alert Cancelled" else "Calling for Help",
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -163,7 +154,7 @@ fun EmergencyPromptScreen(navController: NavController) {
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = if (isCancelled) {
+                text = if (state.cancelled) {
                     "You have cancelled the emergency alert."
                 } else {
                     "Your emergency contacts will be notified with your location unless you cancel."
@@ -183,9 +174,9 @@ fun EmergencyPromptScreen(navController: NavController) {
             contentAlignment = Alignment.Center
         ) {
             CountdownCircle(
-                countdown = countdown,
-                isCancelled = isCancelled,
-                isSent = isSent
+                countdown = state.remainingSeconds,
+                isCancelled = state.cancelled,
+                isSent = state.triggerFinalAction
             )
         }
 
@@ -209,14 +200,15 @@ fun EmergencyPromptScreen(navController: NavController) {
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surface)
                     .border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                    .clickable(enabled = !isCancelled) {
-                        isCancelled = true
+                    .clickable(enabled = !state.cancelled) {
+                        EmergencySessionManager.cancel()
+                        navController.popBackStack()
                     }
                     .padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (isCancelled) "Cancelled" else "Cancel Alert",
+                    text = if (state.cancelled) "Cancelled" else "Cancel Alert",
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
@@ -451,6 +443,8 @@ private fun recordSosIncident(
 
         val location = LocationHelper.getCurrentLocation(context)
         val locationString = location?.let { "${it.latitude},${it.longitude}" }
+
+        // TODO Launch cloud function for sos notification
 
         val dao = AppDatabase.getInstance(context).incidentDao()
         val repo = IncidentRepository(dao)

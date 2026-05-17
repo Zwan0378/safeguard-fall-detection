@@ -3,9 +3,11 @@ package com.groupnine.safeguard.ui.screens
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -53,9 +55,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.groupnine.safeguard.sensor.FallDetectionState
-import com.groupnine.safeguard.ui.viewmodel.SeniorViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,43 +73,35 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.groupnine.safeguard.data.Status
 import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.navigation.Routes
 import com.groupnine.safeguard.sensor.SensorService
-import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.theme.GradientEnd
 import com.groupnine.safeguard.ui.theme.GradientStart
+import com.groupnine.safeguard.ui.viewmodel.SeniorViewModel
 import kotlinx.coroutines.launch
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm: SeniorViewModel = viewModel()) {
-    val user = Session.currentUser.collectAsState().value
     val context = LocalContext.current
     val carers by vm.carers.collectAsState()
     val isLoadingCarers by vm.isLoading.collectAsState()
 
-    // Auto-navigate to emergency screen when fall is detected by background sensor
-    val fallDetected by FallDetectionState.fallDetected.collectAsState()
-    LaunchedEffect(fallDetected) {
-        if (fallDetected) {
-            navController.navigate(Routes.EMERGENCY_PROMPT)
-            FallDetectionState.reset()
-        }
-    }
-
-    val hasAudioPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    val hasLocationPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    var hasAllPermissions by remember { mutableStateOf(hasAudioPermission && hasLocationPermission) }
+    val permissionArray = arrayOf(
+        Manifest.permission.RECORD_AUDIO,
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.POST_NOTIFICATIONS,
+        Manifest.permission.USE_FULL_SCREEN_INTENT
+    )
+    var hasAllPermissions by remember { mutableStateOf(permissionArray.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        val micGranted = permissions[Manifest.permission.RECORD_AUDIO] == true
-        val locationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true
-
-        if (micGranted && locationGranted) {
+        if (permissionArray.all { permissions[it] == true }) {
             val intent = Intent(context, SensorService::class.java)
             ContextCompat.startForegroundService(context, intent)
             hasAllPermissions = true
@@ -120,8 +111,8 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm
     // Auto-start SensorService if permissions were already granted in a previous session
     LaunchedEffect(hasAllPermissions) {
         if (hasAllPermissions) {
-            val intent = Intent(context, SensorService::class.java)
-            ContextCompat.startForegroundService(context, intent)
+            val sensorIntent = Intent(context, SensorService::class.java)
+            ContextCompat.startForegroundService(context, sensorIntent)
         }
     }
 
@@ -156,7 +147,7 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm
             })
         } else {
             // Permissions Button - Asks the user for sensor permissions
-            SensorPermissionsButton(permissionLauncher)
+            SensorPermissionsButton(permissionLauncher, permissionArray)
         }
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -371,8 +362,9 @@ private fun PulsingDot() {
     )
 }
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
-private fun SensorPermissionsButton(permissionLauncher: ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>>) {
+private fun SensorPermissionsButton(permissionLauncher: ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>>, permissionArray: Array<String>) {
     Box(
         modifier = Modifier.size(280.dp),
         contentAlignment = Alignment.Center
@@ -383,7 +375,7 @@ private fun SensorPermissionsButton(permissionLauncher: ManagedActivityResultLau
                 .clip(CircleShape)
                 .background(GradientEnd)
                 .clickable {
-                    permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.ACCESS_FINE_LOCATION))
+                    permissionLauncher.launch(permissionArray)
                 },
             contentAlignment = Alignment.Center
         ) {
