@@ -47,7 +47,7 @@ class SensorService : Service(), SensorEventListener {
     private var isRecording = false
     private var audioRecord: AudioRecord? = null
 
-    @RequiresPermission(allOf=arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+    @RequiresPermission(allOf= [Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS])
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             this.startForeground(
@@ -66,7 +66,7 @@ class SensorService : Service(), SensorEventListener {
         return START_STICKY
     }
 
-    @RequiresPermission(allOf=arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+    @RequiresPermission(allOf= [Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS])
     private fun startMicrophone() {
         if (this.isRecording) return
 
@@ -111,9 +111,9 @@ class SensorService : Service(), SensorEventListener {
             // Remove first frames when samples > 5 seconds
             while (windowSamples.size > windowSize) { windowSamples.removeFirst() }
 
-            // Calculate root mean square to avoid false positives
+            // Calculate root-mean-square to avoid false positives
             val sum = windowSamples.sumOf { it.toDouble() * it }
-            val rms = kotlin.math.sqrt(sum / windowSamples.size)
+            val rms = sqrt(sum / windowSamples.size)
 
             // TODO: Adjust thresholds
             // Write recording snippet to file
@@ -228,7 +228,7 @@ class SensorService : Service(), SensorEventListener {
         val notification = NotificationCompat.Builder(this, "emergency_channel")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Fall detected")
-            .setContentText("Checking for emergency")
+            .setContentText("Click here to view or cancel the alarm")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setFullScreenIntent(pendingIntent, true)

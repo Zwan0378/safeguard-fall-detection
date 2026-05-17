@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
             Log.i("SafeGuard", "Creating sos channel")
             val channel = NotificationChannel(
                 "sos_alerts",
-                "sos_alerts",
+                "SOS Alerts",
                 NotificationManager.IMPORTANCE_HIGH
             )
 
@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 "emergency_channel",
-                "emergency_channel",
+                "Emergency Broadcast",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
