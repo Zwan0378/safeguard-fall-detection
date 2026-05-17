@@ -18,7 +18,9 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresPermission
@@ -30,15 +32,19 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.groupnine.safeguard.MainActivity
 import com.groupnine.safeguard.R
+import com.groupnine.safeguard.data.IncidentRepository
+import com.groupnine.safeguard.data.IncidentTypes
+import com.groupnine.safeguard.data.local.AppDatabase
+import com.groupnine.safeguard.location.LocationHelper
+import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -56,6 +62,7 @@ class SensorService : Service(), SensorEventListener {
 
     private var baseline = 100.0
     private val alpha = 0.01
+    private var lastEnqueueTime = 0L
 
     private var recordingTriggered = false
     private var tempFile: File? = null
@@ -80,6 +87,30 @@ class SensorService : Service(), SensorEventListener {
 
         this.startAccelerometer()
         this.startMicrophone()
+
+        EmergencySessionManager.onFinalTrigger = { type ->
+            CoroutineScope(Dispatchers.IO).launch {
+                Log.i("SafeGuard", "Sending SOS Broadcast")
+
+                val activeUser = Session.currentUser.value
+                val seniorName = activeUser?.name ?: "Unknown"
+                val carerUids = activeUser?.carers?.map { it.uid } ?: emptyList()
+
+                val location = LocationHelper.getCurrentLocation(applicationContext)
+                val locationString = location?.let { "${it.latitude},${it.longitude}" }
+
+                // TODO Launch cloud function for sos notification
+
+                val dao = AppDatabase.getInstance(applicationContext).incidentDao()
+                val repo = IncidentRepository(dao)
+                repo.recordIncident(
+                    type = type,
+                    seniorName = seniorName,
+                    location = locationString,
+                    carerUids = carerUids
+                )
+            }
+        }
 
         return START_STICKY
     }
@@ -109,15 +140,48 @@ class SensorService : Service(), SensorEventListener {
         Thread { this.handleMicrophone(bufferSize) }.start()
     }
 
-    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
+    @RequiresPermission(allOf= [Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS])
     private fun handleMicrophone(bufferSize: Int) {
         val buffer = ShortArray(bufferSize / 2)
         var spikeState = 0
         var spikeTime = 0L
+        var shouldSend = false
+        var silentReads = 0
 
         while (this.isRecording) {
             val read = this.audioRecord?.read(buffer, 0, buffer.size) ?: 0
-            if (read <= 0) continue
+            if (read < 0) {
+                Log.e("SafeGuard", "AudioRecord error: $read, state=${audioRecord?.state}")
+                continue
+            }
+            if (read == 0) {
+                Log.w("SafeGuard", "AudioRecord returned 0 (no audio data)")
+                continue
+            }
+
+            var maxSample = 0
+            for (i in 0 until read) {
+                maxSample = max(maxSample, abs(buffer[i].toInt()))
+            }
+
+            if (maxSample == 0) silentReads++
+            else silentReads = 0
+
+            if (silentReads > 50) {
+                this.audioRecord?.stop()
+                this.audioRecord?.release()
+
+                this.audioRecord = AudioRecord(
+                    MediaRecorder.AudioSource.UNPROCESSED,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferSize
+                )
+
+                this.audioRecord?.startRecording()
+                continue
+            }
 
             for (i in 0 until read) {
                 ringBuffer[ringIndex] = buffer[i]
@@ -134,6 +198,7 @@ class SensorService : Service(), SensorEventListener {
 
             if (spikeState == 0) {
                 baseline = baseline * (1 - alpha) + rms * alpha
+                baseline = baseline.coerceAtLeast(100.0)
             }
             val spikeThreshold = baseline * 3.0
             val now = System.currentTimeMillis()
@@ -147,39 +212,46 @@ class SensorService : Service(), SensorEventListener {
 
             if (spikeState == 1 && now - spikeTime > 300) {
                 spikeState = 0
-                if (!recordingTriggered && ringFilled > 0) {
-                    recordingTriggered = true
-
-                    val name = "audio_${System.currentTimeMillis()}.pcm"
-                    Log.i("SafeGuard", "Saving 5s audio buffer to $name")
-
-                    tempFile = File(filesDir, name)
-                    output = tempFile!!.outputStream()
-
-                    val outputArray = ShortArray(ringFilled)
-
-                    var j = ringIndex - ringFilled
-                    if (j < 0) j += BUFFER_SIZE
-
-                    for (i in 0 until max(ringFilled, 1)) {
-                        outputArray[i] = ringBuffer[(j + i) % BUFFER_SIZE]
-                    }
-
-                    val byteBuffer = ByteBuffer
-                        .allocate(ringFilled * 2)
-                        .order(ByteOrder.LITTLE_ENDIAN)
-                    for (s in outputArray) {
-                        byteBuffer.putShort(s)
-                    }
-                    output!!.write(byteBuffer.array())
-
-                    enqueueWorker<String, AudioWorker>(tempFile!!.absolutePath, "audio")
+                if (ringFilled > 0) {
+                    shouldSend = true
                 }
+            }
+
+            val canEnqueue = now - lastEnqueueTime >= ENQUEUE_COOLDOWN_MS
+            if (!recordingTriggered && canEnqueue && shouldSend) {
+                recordingTriggered = true
+                lastEnqueueTime = now
+                shouldSend = false
+
+                val name = "audio_${now}.pcm"
+                Log.i("SafeGuard", "Saving 5s audio buffer to $name")
+
+                tempFile = File(filesDir, name)
+                output = tempFile!!.outputStream()
+
+                val outputArray = ShortArray(ringFilled)
+
+                var j = ringIndex - ringFilled
+                if (j < 0) j += BUFFER_SIZE
+
+                for (i in 0 until max(ringFilled, 1)) {
+                    outputArray[i] = ringBuffer[(j + i) % BUFFER_SIZE]
+                }
+
+                val byteBuffer = ByteBuffer
+                    .allocate(ringFilled * 2)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                for (s in outputArray) {
+                    byteBuffer.putShort(s)
+                }
+                output!!.write(byteBuffer.array())
+                output!!.close()
+                output = null
+
+                enqueueWorker<String, AudioWorker>(tempFile!!.absolutePath, "audio")
 
                 recordingTriggered = false
                 tempFile = null
-                output?.close()
-                output = null
             }
         }
 
@@ -238,22 +310,19 @@ class SensorService : Service(), SensorEventListener {
         val manager = WorkManager.getInstance(this)
 
         manager.enqueue(request)
-        CoroutineScope(Dispatchers.IO).launch {
-            val info = manager.getWorkInfoById(request.id).await()
-
-            val fallDetected = info?.outputData?.getBoolean("fall_detected", false)
-            if (fallDetected == true) {
-                withContext(Dispatchers.Main) {
-                    openEmergencyPrompt()
-                }
+        Handler(Looper.getMainLooper()).post {
+            manager.getWorkInfoByIdLiveData(request.id).observeForever { info ->
+                val fallDetected = info?.outputData?.getBoolean("fall_detected", false)
+                val type = (info?.outputData?.keyValueMap?.get("type") ?: IncidentTypes.MANUAL_SOS) as String
+                if (fallDetected == true) openEmergencyPrompt(type)
             }
         }
     }
 
     @SuppressLint("FullScreenIntentPolicy")
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
-    private fun openEmergencyPrompt() {
-        EmergencySessionManager.startCountdown()
+    private fun openEmergencyPrompt(type: String) {
+        EmergencySessionManager.startCountdown(type)
 
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -314,6 +383,7 @@ class SensorService : Service(), SensorEventListener {
         this.audioRecord = null
 
         this.sensorManager.unregisterListener(this)
+        AudioModel.close()
         super.onDestroy()
     }
 
@@ -345,5 +415,6 @@ class SensorService : Service(), SensorEventListener {
         private const val SAMPLE_RATE = 16000
         private const val WINDOW_SECONDS = 5
         private const val BUFFER_SIZE = SAMPLE_RATE * WINDOW_SECONDS
+        private const val ENQUEUE_COOLDOWN_MS = 5000L
     }
 }

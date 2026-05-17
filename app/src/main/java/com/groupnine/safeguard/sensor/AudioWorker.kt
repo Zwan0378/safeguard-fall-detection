@@ -7,50 +7,44 @@ import androidx.annotation.RequiresPermission
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.groupnine.safeguard.data.IncidentTypes
 import org.jtransforms.fft.DoubleFFT_1D
-import org.tensorflow.lite.Interpreter
 import java.io.File
-import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.MappedByteBuffer
-import java.nio.channels.FileChannel
 import kotlin.math.log10
 
 class AudioWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
-    private var model: Interpreter? = null
-
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     override fun doWork(): Result {
-        Log.i("SafeGuard", "Loading audio fall detection model")
         val path = inputData.getString("audio") ?: return Result.failure()
         val audioFile = File(path)
 
         try {
-            loadModelFile()?.let { this.model = Interpreter(it) }
-            if (this.model == null) return Result.failure()
+            val model = AudioModel.get(applicationContext)
 
             val windows = preprocessAudio(audioFile)
             val predictions = mutableListOf<Float>()
 
+            Log.i("SafeGuard", "Running model on audio")
             for (window in windows) {
                 val output = Array(1){ FloatArray(1) }
-                model!!.run(window, output)
+                model.run(window, output)
                 predictions.add(output[0][0])
             }
 
             val fallDetected = detectFall(predictions)
-            if (fallDetected) {
-                Log.i("SafeGuard", "Detected fall from microphone")
-            }
-            return Result.success(workDataOf("fall_detected" to fallDetected))
+            if (fallDetected) Log.i("SafeGuard", "Detected fall from audio")
+            return Result.success(workDataOf(
+                "fall_detected" to fallDetected,
+                "type" to IncidentTypes.AUDIO_ALERT
+            ))
         }
         catch (e: Exception) {
             Log.e("SafeGuard", e.toString())
             return Result.failure()
         }
         finally {
-            model?.close()
             audioFile.delete()
         }
     }
@@ -138,23 +132,6 @@ class AudioWorker(context: Context, params: WorkerParameters) : Worker(context, 
         }
 
         return false
-    }
-
-    private fun loadModelFile(): MappedByteBuffer? {
-        return try {
-            val fd = applicationContext.assets.openFd("model.tflite")
-            FileInputStream(fd.fileDescriptor)
-                .channel.map(
-                FileChannel.MapMode.READ_ONLY,
-                fd.startOffset,
-                fd.declaredLength
-            )
-
-        }
-        catch(e: Exception){
-            e.printStackTrace()
-            null
-        }
     }
 
     companion object {

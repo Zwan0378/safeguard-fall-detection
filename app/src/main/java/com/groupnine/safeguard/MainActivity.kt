@@ -7,7 +7,6 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -117,7 +116,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        Log.i("SafeGuard", "Handling intent")
         val destination = intent?.getStringExtra("navigate_to")
         if (destination != null) {
             pendingDestination = destination
@@ -129,7 +127,6 @@ class MainActivity : ComponentActivity() {
         val destination = pendingDestination ?: return
         if (!::navController.isInitialized) return
 
-        Log.i("SafeGuard", "Trying to navigate to emergency prompt")
         when (destination) {
             "emergency_prompt" -> {
                 navController.navigate(Routes.EMERGENCY_PROMPT) {
@@ -144,7 +141,6 @@ class MainActivity : ComponentActivity() {
 
     private fun createSosAlertsChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Log.i("SafeGuard", "Creating sos channel")
             val channel = NotificationChannel(
                 "sos_alerts",
                 "SOS Alerts",
