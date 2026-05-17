@@ -22,6 +22,7 @@ class AudioWorker(context: Context, params: WorkerParameters) : Worker(context, 
 
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     override fun doWork(): Result {
+        Log.i("SafeGuard", "Loading audio fall detection model")
         val path = inputData.getString("audio") ?: return Result.failure()
         val audioFile = File(path)
 

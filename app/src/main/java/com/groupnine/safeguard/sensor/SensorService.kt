@@ -18,8 +18,11 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -29,10 +32,16 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.groupnine.safeguard.MainActivity
 import com.groupnine.safeguard.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.max
 import kotlin.math.sqrt
 
 // Sensor Foreground Service to register sensor listeners
@@ -42,6 +51,17 @@ class SensorService : Service(), SensorEventListener {
     private var lastTrigger: Long = 0L
     private var baselineMagnitude: Float = 9.8f   // estimated gravity at rest
     private var sampleCount: Int = 0
+
+    private val ringBuffer = ShortArray(BUFFER_SIZE)
+    private var ringIndex = 0
+    private var ringFilled = 0
+
+    private var baseline = 100.0
+    private val alpha = 0.01
+
+    private var recordingTriggered = false
+    private var tempFile: File? = null
+    private var output: FileOutputStream? = null
 
     @Volatile
     private var isRecording = false
@@ -70,9 +90,8 @@ class SensorService : Service(), SensorEventListener {
     private fun startMicrophone() {
         if (this.isRecording) return
 
-        val sampleRate = 16000
         val bufferSize = AudioRecord.getMinBufferSize(
-            sampleRate,
+            SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         )
@@ -80,7 +99,7 @@ class SensorService : Service(), SensorEventListener {
         // Initialise microphone recording
         this.audioRecord = AudioRecord(
             MediaRecorder.AudioSource.MIC,
-            sampleRate,
+            SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
             bufferSize
@@ -93,55 +112,76 @@ class SensorService : Service(), SensorEventListener {
     }
 
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
-    private fun handleMicrophone(bufferSize: Int, sampleRate: Int = 16000) {
+    private fun handleMicrophone(bufferSize: Int) {
         val buffer = ShortArray(bufferSize / 2)
-        val windowSamples = ArrayDeque<Short>()
-        val windowSize = sampleRate * 5
-
-        var recordingTriggered = false
-        var tempFile: File? = null
-        var output: FileOutputStream? = null
+        var spikeState = 0
+        var spikeTime = 0L
 
         while (this.isRecording) {
             val read = this.audioRecord?.read(buffer, 0, buffer.size) ?: 0
             if (read <= 0) continue
 
-            // Add last frame to samples
-            for (i in 0 until read) { windowSamples.addLast(buffer[i]) }
-            // Remove first frames when samples > 5 seconds
-            while (windowSamples.size > windowSize) { windowSamples.removeFirst() }
+            for (i in 0 until read) {
+                ringBuffer[ringIndex] = buffer[i]
+                ringIndex = (ringIndex + 1) % BUFFER_SIZE
+                if (ringFilled < BUFFER_SIZE) ringFilled++
+            }
 
-            // Calculate root-mean-square to avoid false positives
-            val sum = windowSamples.sumOf { it.toDouble() * it }
-            val rms = sqrt(sum / windowSamples.size)
+            var sum = 0.0
+            for (i in 0 until read) {
+                val v = buffer[i].toDouble()
+                sum += v * v
+            }
+            val rms = sqrt(sum / read)
 
-            // TODO: Adjust thresholds
-            // Write recording snippet to file
-            if (rms > 2000 && !recordingTriggered) {
-                recordingTriggered = true
-                tempFile = File(filesDir, "audio_${System.currentTimeMillis()}.pcm")
-                output = tempFile.outputStream()
+            if (spikeState == 0) {
+                baseline = baseline * (1 - alpha) + rms * alpha
+            }
+            val spikeThreshold = baseline * 3.0
+            val now = System.currentTimeMillis()
 
-                for (sample in windowSamples) {
-                    val bytes = ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN)
-                    bytes.putShort(sample)
-                    output.write(bytes.array())
+            if (rms > spikeThreshold && rms > 500) {
+                if (spikeState == 0) {
+                    spikeState = 1
+                    spikeTime = now
                 }
             }
 
-            if (recordingTriggered) {
-                val bytes = ByteBuffer.allocate(read * 2).order(ByteOrder.LITTLE_ENDIAN)
-                for (i in 0 until read) { bytes.putShort(buffer[i]) }
-                output?.write(bytes.array())
+            if (spikeState == 1 && now - spikeTime > 300) {
+                spikeState = 0
+                if (!recordingTriggered && ringFilled > 0) {
+                    recordingTriggered = true
 
-                if (windowSamples.size >= windowSize) {
-                    output?.close()
-                    this.enqueueWorker<String, AudioWorker>(tempFile!!.absolutePath, "audio")
+                    val name = "audio_${System.currentTimeMillis()}.pcm"
+                    Log.i("SafeGuard", "Saving 5s audio buffer to $name")
 
-                    recordingTriggered = false
-                    tempFile = null
-                    output = null
+                    tempFile = File(filesDir, name)
+                    output = tempFile!!.outputStream()
+
+                    val outputArray = ShortArray(ringFilled)
+
+                    var j = ringIndex - ringFilled
+                    if (j < 0) j += BUFFER_SIZE
+
+                    for (i in 0 until max(ringFilled, 1)) {
+                        outputArray[i] = ringBuffer[(j + i) % BUFFER_SIZE]
+                    }
+
+                    val byteBuffer = ByteBuffer
+                        .allocate(ringFilled * 2)
+                        .order(ByteOrder.LITTLE_ENDIAN)
+                    for (s in outputArray) {
+                        byteBuffer.putShort(s)
+                    }
+                    output!!.write(byteBuffer.array())
+
+                    enqueueWorker<String, AudioWorker>(tempFile!!.absolutePath, "audio")
                 }
+
+                recordingTriggered = false
+                tempFile = null
+                output?.close()
+                output = null
             }
         }
 
@@ -200,10 +240,15 @@ class SensorService : Service(), SensorEventListener {
         val manager = WorkManager.getInstance(this)
 
         manager.enqueue(request)
-        manager.getWorkInfoByIdLiveData(request.id).observeForever { info ->
-            if (info?.state?.isFinished != true) return@observeForever
-            val fallDetected = info.outputData.getBoolean("fall_detected", false)
-            if (fallDetected) openEmergencyPrompt()
+        CoroutineScope(Dispatchers.IO).launch {
+            val info = manager.getWorkInfoById(request.id).await()
+
+            val fallDetected = info?.outputData?.getBoolean("fall_detected", false)
+            if (fallDetected == true) {
+                withContext(Dispatchers.Main) {
+                    openEmergencyPrompt()
+                }
+            }
         }
     }
 
@@ -296,5 +341,11 @@ class SensorService : Service(), SensorEventListener {
             .setContentText("Running in the background")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .build()
+    }
+
+    companion object {
+        private const val SAMPLE_RATE = 16000
+        private const val WINDOW_SECONDS = 5
+        private const val BUFFER_SIZE = SAMPLE_RATE * WINDOW_SECONDS
     }
 }
