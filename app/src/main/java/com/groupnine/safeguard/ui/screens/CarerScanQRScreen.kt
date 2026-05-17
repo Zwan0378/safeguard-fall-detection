@@ -1,5 +1,13 @@
 package com.groupnine.safeguard.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
+import androidx.camera.compose.CameraXViewfinder
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,10 +61,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import com.google.mlkit.vision.common.InputImage
 import com.groupnine.safeguard.ScreenPreview
 import com.groupnine.safeguard.navigation.Routes
+import com.groupnine.safeguard.scanner.QRScanner.scanner
+import com.groupnine.safeguard.ui.viewmodel.CameraPreviewViewModel
+import com.groupnine.safeguard.ui.viewmodel.CarerPairingViewModel
 
 @Preview
 @Composable
@@ -69,8 +87,15 @@ fun CarerScanQRScreenPreview() {
  * adapts to light/dark theme.
  */
 @Composable
-fun CarerScanQRScreen(navController: NavController) {
+fun CarerScanQRScreen(
+    navController: NavController,
+    viewModel: CameraPreviewViewModel = viewModel(),
+    pairingVm: CarerPairingViewModel = viewModel()
+) {
     var pairingCode by remember { mutableStateOf("") }
+    var isPairing by remember { mutableStateOf(false) }
+    var resultMessage by remember { mutableStateOf<String?>(null) }
+    var resultSuccess by remember { mutableStateOf(false) }
     val darkBg = Color(0xFF05111E)
 
     Box(
@@ -148,7 +173,7 @@ fun CarerScanQRScreen(navController: NavController) {
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                ScannerFrame()
+                ScannerFrame(viewModel, { pairingCode = it })
             }
 
             Spacer(modifier = Modifier.weight(1f))
@@ -180,7 +205,7 @@ fun CarerScanQRScreen(navController: NavController) {
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = "Use the 8-digit code shown on the Senior's screen",
+                        text = "Use the code shown on the Senior's screen (e.g. AB-123-456)",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -192,27 +217,56 @@ fun CarerScanQRScreen(navController: NavController) {
 
                     PillCodeInput(
                         value = pairingCode,
-                        onValueChange = { if (it.length <= 8) pairingCode = it },
+                        onValueChange = { if (it.length <= 10) pairingCode = it.uppercase() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 360.dp)
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Result message
+                    resultMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            fontSize = 13.sp,
+                            color = if (resultSuccess) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     // PAIR button
+                    val canPair = pairingCode.trim().isNotEmpty() && !isPairing
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 360.dp)
                             .shadow(
-                                elevation = 10.dp,
+                                elevation = if (canPair) 10.dp else 0.dp,
                                 shape = RoundedCornerShape(24.dp),
                                 spotColor = MaterialTheme.colorScheme.primary
                             )
                             .clip(RoundedCornerShape(24.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable { navController.popBackStack() }
+                            .background(
+                                if (canPair) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                            )
+                            .then(
+                                if (canPair) Modifier.clickable {
+                                    isPairing = true
+                                    resultMessage = null
+                                    pairingVm.pairWithSenior(pairingCode.trim()) { success, message ->
+                                        isPairing = false
+                                        resultSuccess = success
+                                        resultMessage = message
+                                        if (success) navController.popBackStack()
+                                    }
+                                } else Modifier
+                            )
                             .padding(vertical = 14.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -220,13 +274,15 @@ fun CarerScanQRScreen(navController: NavController) {
                             Icon(
                                 imageVector = Icons.Filled.Link,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = if (canPair) MaterialTheme.colorScheme.onPrimary
+                                       else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "PAIR",
-                                color = MaterialTheme.colorScheme.onPrimary,
+                                text = if (isPairing) "Pairing..." else "PAIR",
+                                color = if (canPair) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp
@@ -265,10 +321,77 @@ fun CarerScanQRScreen(navController: NavController) {
     }
 }
 
+// ==================== Camera =====================
+
+@OptIn(ExperimentalGetImage::class)
+@Composable
+fun QRCameraPreview(
+    viewModel: CameraPreviewViewModel,
+    setPairingCode: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    val permissionLauncher = rememberLauncherForActivityResult(contract = ActivityResultContracts.RequestPermission()) {}
+    val hasPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    LaunchedEffect(Unit) {
+        if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    if (hasPermission) {
+        val imageAnalysis = remember {
+            ImageAnalysis.Builder()
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
+        }
+
+        imageAnalysis.setAnalyzer(ContextCompat.getMainExecutor(context)) { imageProxy ->
+            val mediaImage = imageProxy.image
+            if (mediaImage == null) {
+                imageProxy.close()
+                return@setAnalyzer
+            }
+
+            val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+
+            scanner.process(inputImage).addOnSuccessListener { barcodes ->
+                for (barcode in barcodes) {
+                    val value = barcode.rawValue ?: continue
+                    val pattern = Regex("^[A-Z]{2}-\\d{3}-\\d{3}$")
+                    if (!pattern.matches(value)) continue
+                    setPairingCode.invoke(value)
+                }
+            }.addOnCompleteListener { imageProxy.close() }
+        }
+
+        val surfaceRequest by viewModel.surfaceRequest.collectAsStateWithLifecycle()
+        LaunchedEffect(lifecycleOwner) {
+            viewModel.bindToCamera(
+                context.applicationContext,
+                lifecycleOwner,
+                imageAnalysis
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(240.dp)
+                .clip(RoundedCornerShape(26.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            surfaceRequest?.let { CameraXViewfinder(surfaceRequest = it) }
+        }
+    }
+}
+
 // ================= Scanner Frame =================
 
 @Composable
-private fun ScannerFrame() {
+private fun ScannerFrame(
+    viewModel: CameraPreviewViewModel,
+    setPairingCode: (String) -> Unit
+) {
     val cornerColor = MaterialTheme.colorScheme.primary
 
     Box(
@@ -280,6 +403,8 @@ private fun ScannerFrame() {
                 shape = RoundedCornerShape(24.dp)
             )
     ) {
+        QRCameraPreview(viewModel, setPairingCode)
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokeWidth = 4.dp.toPx()
             val armLength = 32.dp.toPx()
@@ -397,7 +522,7 @@ private fun PillCodeInput(
             Box(modifier = Modifier.weight(1f)) {
                 if (value.isEmpty()) {
                     Text(
-                        text = "Enter 8-digit code",
+                        text = "e.g. AB-123-456",
                         color = MaterialTheme.colorScheme.outline,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold

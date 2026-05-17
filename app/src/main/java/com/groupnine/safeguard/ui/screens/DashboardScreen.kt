@@ -32,7 +32,6 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
 import com.groupnine.safeguard.data.ActiveUser
-import com.groupnine.safeguard.data.Status
 import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.theme.GradientEnd
@@ -41,8 +40,8 @@ import com.groupnine.safeguard.ui.theme.GradientStart
 @Preview
 @Composable
 fun SeniorModeContentPreview() {
-    val user = ActiveUser("Arthur Miller")
-    user.addCarer(User("Sarah Jennings", Status.ACTIVE))
+    val user = ActiveUser(uid = "1", name = "Arthur Miller")
+    user.addCarer(User(uid = "2", name = "Sarah Jennings"))
     Session.login(user)
 
     ScreenPreview(false) { DashboardScreen(rememberNavController()) }
@@ -51,10 +50,10 @@ fun SeniorModeContentPreview() {
 @Preview
 @Composable
 fun CarerModeContentPreview() {
-    val user = ActiveUser("Sarah Jennings")
-    user.addSenior(User("Elena Rossi", Status.ACTIVE, 82))
-    user.addSenior(User("John Doe", Status.LOW_BATTERY, 12))
-    user.addSenior(User("Maria Lopez", Status.ALERT, 97))
+    val user = ActiveUser(uid = "3", name = "Sarah Jennings")
+    user.addSenior(User(uid = "4", name = "Elena Rossi"))
+    user.addSenior(User(uid = "5", name = "John Doe"))
+    user.addSenior(User(uid = "6", name = "Maria Lopez"))
     Session.login(user)
 
     ScreenPreview(false) { DashboardScreen(rememberNavController()) }

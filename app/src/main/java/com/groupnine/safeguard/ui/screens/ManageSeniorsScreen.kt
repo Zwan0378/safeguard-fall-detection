@@ -57,10 +57,10 @@ import com.groupnine.safeguard.session.Session
 @Preview
 @Composable
 fun ManageSeniorsScreenPreview() {
-    val user = ActiveUser("Sarah Jennings")
-    user.addSenior(User("Elena Rossi", Status.ACTIVE, 82))
-    user.addSenior(User("John Doe", Status.LOW_BATTERY, 12))
-    user.addSenior(User("Maria Lopez", Status.ALERT, 97))
+    val user = ActiveUser(uid = "1", name = "Sarah Jennings")
+    user.addSenior(User(uid = "2", name = "Elena Rossi"))
+    user.addSenior(User(uid = "3", name = "John Doe",))
+    user.addSenior(User(uid = "4", name = "Maria Lopez", Status.ALERT))
     Session.login(user)
 
     ScreenPreview(false) { ManageSeniorsScreen(rememberNavController()) }
@@ -74,7 +74,7 @@ fun ManageSeniorsScreen(navController: NavController) {
         mutableStateListOf<User>().apply {
             val sessionSeniors = user?.seniors ?: emptyList()
             if (sessionSeniors.isEmpty()) {
-                add(User("Johnathan Doe", Status.ALERT, 87))
+                add(User(uid = "5", name = "Johnathan Doe", Status.ALERT))
             } else {
                 addAll(sessionSeniors)
             }
@@ -120,7 +120,7 @@ fun ManageSeniorsScreen(navController: NavController) {
         Spacer(modifier = Modifier.height(4.dp))
 
         Text(
-            text = "Unbind seniors you no longer want to monitor.",
+            text = "Remove seniors you no longer want to monitor.",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -148,7 +148,7 @@ fun ManageSeniorsScreen(navController: NavController) {
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "Unbinding a senior will stop all alerts and live updates from their device.",
+                    text = "Removing a senior will stop all alerts and live updates from their device.",
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
@@ -186,7 +186,7 @@ fun ManageSeniorsScreen(navController: NavController) {
             },
             title = {
                 Text(
-                    text = "Unbind ${target.name}?",
+                    text = "Remove ${target.name}?",
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -206,7 +206,7 @@ fun ManageSeniorsScreen(navController: NavController) {
                     }
                 ) {
                     Text(
-                        text = "Unbind",
+                        text = "Remove",
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -278,13 +278,13 @@ private fun ManageSeniorRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Filled.Delete,
-                        contentDescription = "Unbind",
+                        contentDescription = "Remove",
                         tint = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Unbind",
+                        text = "Remove",
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold

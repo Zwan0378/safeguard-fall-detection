@@ -1,6 +1,9 @@
 package com.groupnine.safeguard.ui.screens
 
+import androidmads.library.qrgenearator.QRGContents
+import androidmads.library.qrgenearator.QRGEncoder
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,11 +34,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.groupnine.safeguard.ui.viewmodel.SeniorPairingViewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -45,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
+import com.groupnine.safeguard.session.Session
+import com.groupnine.safeguard.ui.theme.Primary
 
 @Preview
 @Composable
@@ -57,10 +68,10 @@ fun SeniorQRDisplayScreenPreview() {
  * Displays the senior's QR code and pairing code for a Carer to scan.
  */
 @Composable
-fun SeniorQRDisplayScreen(
-    navController: NavController,
-    pairingCode: String = "SG-882-901"
-) {
+fun SeniorQRDisplayScreen(navController: NavController, vm: SeniorPairingViewModel = viewModel()) {
+    val pairingCode by vm.pairingCode.collectAsState()
+    val isGenerating by vm.isGenerating.collectAsState()
+    val displayCode = pairingCode ?: "Generating..."
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -132,31 +143,33 @@ fun SeniorQRDisplayScreen(
                         )
                         .padding(16.dp)
                 ) {
-                    // QR area — kept dark on both modes for scannability
+                    // QR area — kept light on both modes for scannability
                     Box(
                         modifier = Modifier
                             .size(220.dp)
-                            .background(Color(0xFF212121)),
+                            .background(Color.White),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.QrCode,
-                            contentDescription = "QR Code",
-                            tint = Color.White,
-                            modifier = Modifier.size(140.dp)
-                        )
-
-                        QrCornerDecorations(color = MaterialTheme.colorScheme.primary)
-
-                        Text(
-                            text = "SAFE GUARD",
-                            color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 10.sp,
-                            letterSpacing = 3.sp,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 12.dp)
-                        )
+                        if (isGenerating) {
+                            Text(
+                                text = "Generating...",
+                                color = Color.Gray,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        } else {
+                            QRCodeDisplay(displayCode)
+                            QrCornerDecorations(color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = "SAFE GUARD",
+                                color = Color.Black.copy(alpha = 0.6f),
+                                fontSize = 10.sp,
+                                letterSpacing = 3.sp,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 12.dp)
+                            )
+                        }
                     }
                 }
 
@@ -169,6 +182,12 @@ fun SeniorQRDisplayScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     letterSpacing = 2.sp
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Valid for 10 minutes",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                )
                 Spacer(modifier = Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
@@ -179,10 +198,11 @@ fun SeniorQRDisplayScreen(
                             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
                             CircleShape
                         )
+                        .clickable { vm.refresh() }
                         .padding(horizontal = 24.dp, vertical = 10.dp)
                 ) {
                     Text(
-                        text = "ID: $pairingCode",
+                        text = if (isGenerating) "..." else displayCode,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -233,6 +253,20 @@ fun SeniorQRDisplayScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
     }
+}
+
+@Composable
+fun QRCodeDisplay(message: String) {
+    val dimension = with(LocalDensity.current) { 140.dp.roundToPx() }
+    val qrgEncoder = QRGEncoder(message, null, QRGContents.Type.TEXT, dimension)
+    qrgEncoder.setColorBlack(android.graphics.Color.BLACK)
+    qrgEncoder.setColorWhite(android.graphics.Color.WHITE)
+    val bitmap = qrgEncoder.getBitmap(0)
+
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = "QR Code"
+    )
 }
 
 @Composable

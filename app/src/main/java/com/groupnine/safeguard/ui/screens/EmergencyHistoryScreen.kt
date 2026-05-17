@@ -25,10 +25,12 @@ import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,9 +40,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
+import com.groupnine.safeguard.data.Incident
+import com.groupnine.safeguard.ui.viewmodel.IncidentViewModel
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @Preview
 @Composable
@@ -48,59 +58,16 @@ fun EmergencyHistoryScreenPreview() {
     ScreenPreview(false) { EmergencyHistoryScreen(rememberNavController()) }
 }
 
-private data class EmergencyHistoryEntry(
-    val isFromSelf: Boolean,
-    val actorName: String,
-    val timestamp: String,
-    val sortKey: Long
-)
-
-private val DemoHistory = listOf(
-    EmergencyHistoryEntry(
-        isFromSelf = false,
-        actorName = "Johnathan Doe",
-        timestamp = "Today, 2:34 PM",
-        sortKey = 1000L
-    ),
-    EmergencyHistoryEntry(
-        isFromSelf = true,
-        actorName = "You",
-        timestamp = "Yesterday, 9:12 AM",
-        sortKey = 900L
-    ),
-    EmergencyHistoryEntry(
-        isFromSelf = false,
-        actorName = "Elena Rossi",
-        timestamp = "3 days ago, 6:48 PM",
-        sortKey = 800L
-    ),
-    EmergencyHistoryEntry(
-        isFromSelf = true,
-        actorName = "You",
-        timestamp = "Nov 28, 2025, 11:05 AM",
-        sortKey = 700L
-    ),
-    EmergencyHistoryEntry(
-        isFromSelf = false,
-        actorName = "Maria Lopez",
-        timestamp = "Nov 14, 2025, 7:22 PM",
-        sortKey = 600L
-    ),
-    EmergencyHistoryEntry(
-        isFromSelf = true,
-        actorName = "You",
-        timestamp = "Oct 02, 2025, 4:40 PM",
-        sortKey = 500L
-    )
-)
-
-
 private val HistoryAlertRed = Color(0xFFEF4444)
 
 @Composable
-fun EmergencyHistoryScreen(navController: NavController) {
-
-    val sortedEntries = DemoHistory.sortedByDescending { it.sortKey }
+fun EmergencyHistoryScreen(
+    navController: NavController,
+    incidentViewModel: IncidentViewModel = viewModel()
+) {
+    val incidents by incidentViewModel.incidents.collectAsStateWithLifecycle()
+    val uiState by incidentViewModel.uiState.collectAsStateWithLifecycle()
+    val myUid = incidentViewModel.currentUid
 
     Column(
         modifier = Modifier
@@ -146,13 +113,45 @@ fun EmergencyHistoryScreen(navController: NavController) {
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        if (sortedEntries.isEmpty()) {
-            EmptyHistoryState()
-        } else {
-            sortedEntries.forEach { entry ->
-                HistoryEntryCard(entry = entry)
-                Spacer(modifier = Modifier.height(10.dp))
+        when {
+            uiState.isLoading && incidents.isEmpty() -> {
+                // First-load spinner when there's no cached data yet
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 60.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
             }
+            incidents.isEmpty() -> {
+                EmptyHistoryState()
+            }
+            else -> {
+                incidents.forEach { incident ->
+                    val isFromSelf = incident.seniorUid == myUid
+                    HistoryEntryCard(
+                        incident = incident,
+                        isFromSelf = isFromSelf
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+            }
+        }
+
+        // Show non-blocking error at the bottom if refresh failed but cache exists
+        if (uiState.errorMessage != null && incidents.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Couldn't refresh: ${uiState.errorMessage} (showing cached data)",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -160,12 +159,16 @@ fun EmergencyHistoryScreen(navController: NavController) {
 }
 
 @Composable
-private fun HistoryEntryCard(entry: EmergencyHistoryEntry) {
+private fun HistoryEntryCard(
+    incident: Incident,
+    isFromSelf: Boolean
+) {
     val iconTint: Color
     val iconBg: Color
-    val directionIcon = if (entry.isFromSelf) Icons.Filled.ArrowOutward else Icons.Filled.CallReceived
+    val directionIcon = if (isFromSelf) Icons.Filled.ArrowOutward else Icons.Filled.CallReceived
+    val displayName = if (isFromSelf) "You" else incident.seniorName
 
-    if (entry.isFromSelf) {
+    if (isFromSelf) {
         iconTint = Color.White
         iconBg = HistoryAlertRed
     } else {
@@ -225,9 +228,8 @@ private fun HistoryEntryCard(entry: EmergencyHistoryEntry) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-
                     Text(
-                        text = entry.actorName,
+                        text = displayName,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
                         color = MaterialTheme.colorScheme.onSurface
@@ -239,7 +241,7 @@ private fun HistoryEntryCard(entry: EmergencyHistoryEntry) {
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = if (entry.isFromSelf) "Sent" else "Received",
+                            text = if (isFromSelf) "Sent" else "Received",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = HistoryAlertRed
@@ -250,7 +252,7 @@ private fun HistoryEntryCard(entry: EmergencyHistoryEntry) {
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = entry.timestamp,
+                    text = "${incident.type}  ·  ${formatTimestamp(incident.triggeredAt)}",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -295,4 +297,31 @@ private fun EmptyHistoryState() {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+private fun formatTimestamp(millis: Long): String {
+    val now = Calendar.getInstance()
+    val then = Calendar.getInstance().apply { timeInMillis = millis }
+    val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
+    val time = timeFmt.format(Date(millis))
+
+    val sameYear = now.get(Calendar.YEAR) == then.get(Calendar.YEAR)
+    val sameDay = sameYear && now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
+
+    if (sameDay) return "Today, $time"
+
+    val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+    val isYesterday = sameYear &&
+            yesterday.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
+            yesterday.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
+    if (isYesterday) return "Yesterday, $time"
+
+    // Within last 7 days → "N days ago"
+    val diffMs = now.timeInMillis - millis
+    val diffDays = diffMs / (1000L * 60 * 60 * 24)
+    if (diffDays in 2..6) return "$diffDays days ago, $time"
+
+    // Older → absolute date
+    val dateFmt = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+    return "${dateFmt.format(Date(millis))}, $time"
 }

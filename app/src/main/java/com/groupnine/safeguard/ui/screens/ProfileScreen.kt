@@ -17,11 +17,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
@@ -34,25 +34,33 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
-import com.groupnine.safeguard.ScreenPreview
-import com.groupnine.safeguard.navigation.Routes
-import com.groupnine.safeguard.ui.theme.LocalDarkMode
 import com.google.firebase.auth.FirebaseAuth
+import com.groupnine.safeguard.ScreenPreview
+import com.groupnine.safeguard.data.PreferencesRepository
+import com.groupnine.safeguard.data.local.AppDatabase
+import com.groupnine.safeguard.navigation.Routes
 import com.groupnine.safeguard.session.Session
+import com.groupnine.safeguard.ui.theme.LocalDarkMode
+import com.groupnine.safeguard.ui.viewmodel.ProfileViewModel
+import kotlinx.coroutines.launch
+
 
 @Preview
 @Composable
@@ -61,9 +69,21 @@ fun ProfileScreenPreview() {
 }
 
 @Composable
-fun ProfileScreen(navController: NavController) {
-    var notificationsOn by remember { mutableStateOf(true) }
+fun ProfileScreen(
+    navController: NavController,
+    profileViewModel: ProfileViewModel = viewModel()
+) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val prefsRepo = remember {
+        PreferencesRepository(AppDatabase.getInstance(context).appPreferencesDao())
+    }
+    val prefs by prefsRepo.observePreferences().collectAsState(initial = null)
+    val notificationsOn = prefs?.notificationsEnabled ?: true
+
     val darkModeState = LocalDarkMode.current
+
+    val profile by profileViewModel.profile.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -124,7 +144,7 @@ fun ProfileScreen(navController: NavController) {
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "Johnathan Doe",
+                    text = profile?.fullName ?: "Loading...",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -133,10 +153,19 @@ fun ProfileScreen(navController: NavController) {
                 Spacer(modifier = Modifier.height(2.dp))
 
                 Text(
-                    text = "johnathan.doe@email.com",
+                    text = profile?.email ?: "",
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (!profile?.phoneNumber.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = profile!!.phoneNumber,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -201,13 +230,21 @@ fun ProfileScreen(navController: NavController) {
                 trailing = {
                     Switch(
                         checked = notificationsOn,
-                        onCheckedChange = { notificationsOn = it },
+                        onCheckedChange = { newValue ->
+                            coroutineScope.launch {
+                                prefsRepo.setNotifications(newValue)
+                            }
+                        },
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = MaterialTheme.colorScheme.primary
                         )
                     )
                 },
-                onClick = { notificationsOn = !notificationsOn }
+                onClick = {
+                    coroutineScope.launch {
+                        prefsRepo.setNotifications(!notificationsOn)
+                    }
+                }
             )
 
             HorizontalDivider(
@@ -215,7 +252,6 @@ fun ProfileScreen(navController: NavController) {
                 color = MaterialTheme.colorScheme.surfaceContainerLow
             )
 
-            // Dark Mode — actually toggles the global theme now
             ProfileRow(
                 icon = Icons.Filled.DarkMode,
                 label = "Dark Mode",
@@ -260,6 +296,7 @@ fun ProfileScreen(navController: NavController) {
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.errorContainer)
                 .clickable {
+                    profileViewModel.clearCacheOnLogout()
                     FirebaseAuth.getInstance().signOut()
                     Session.logout()
                     navController.navigate(Routes.LOGIN) {

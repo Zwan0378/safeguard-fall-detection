@@ -35,9 +35,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.groupnine.safeguard.ui.viewmodel.ManageCarersViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +56,6 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
 import com.groupnine.safeguard.data.ActiveUser
-import com.groupnine.safeguard.data.Status
 import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.launch
@@ -62,28 +63,20 @@ import kotlinx.coroutines.launch
 @Preview
 @Composable
 fun ManageCarersScreenPreview() {
-    val user = ActiveUser("Arthur Miller")
-    user.addCarer(User("Sarah Jennings", Status.ACTIVE))
-    user.addCarer(User("Mark Chen", Status.ACTIVE))
+    val user = ActiveUser(uid = "1", name = "Arthur Miller")
+    user.addCarer(User(uid = "2", name = "Sarah Jennings"))
+    user.addCarer(User(uid = "3", name = "Mark Chen"))
     Session.login(user)
 
     ScreenPreview(false) { ManageCarersScreen(rememberNavController()) }
 }
 
 @Composable
-fun ManageCarersScreen(navController: NavController) {
-    val user = Session.currentUser.collectAsState().value
-
-    val carers = remember {
-        mutableStateListOf<User>().apply {
-            val sessionCarers = user?.carers ?: emptyList()
-            if (sessionCarers.isEmpty()) {
-                add(User("Sarah Jennings", Status.ACTIVE))
-            } else {
-                addAll(sessionCarers)
-            }
-        }
-    }
+fun ManageCarersScreen(
+    navController: NavController,
+    vm: ManageCarersViewModel = viewModel()
+) {
+    val carers by vm.carers.collectAsState()
 
     Column(
         modifier = Modifier
@@ -163,10 +156,7 @@ fun ManageCarersScreen(navController: NavController) {
             carers.forEach { carer ->
                 ManageCarerRow(
                     carer = carer,
-                    onRemoveConfirmed = {
-                        carers.remove(carer)
-                        // TODO: persist removal to Session.currentUser (e.g. removeCarer())
-                    }
+                    onRemoveConfirmed = { vm.removeCarer(carer.uid) }
                 )
                 Spacer(modifier = Modifier.height(10.dp))
             }
@@ -254,7 +244,7 @@ private fun HoldToRemoveButton(
                         val holdJob = scope.launch {
                             progress.animateTo(
                                 targetValue = 1f,
-                                animationSpec = tween(
+                                animationSpec = tween<Float>(
                                     durationMillis = holdDurationMs,
                                     easing = LinearEasing
                                 )
@@ -266,7 +256,7 @@ private fun HoldToRemoveButton(
                         if (progress.value < 1f) {
                             holdJob.cancel()
                             scope.launch {
-                                progress.animateTo(0f, tween(180))
+                                progress.animateTo(0f, tween<Float>(180))
                             }
                         }
                     }
@@ -289,13 +279,13 @@ private fun HoldToRemoveButton(
             val textColor = if (progress.value > 0.5f) activeTextColor else idleTextColor
             Icon(
                 imageVector = Icons.Filled.Delete,
-                contentDescription = "Hold to remove",
+                contentDescription = "Remove",
                 tint = textColor,
                 modifier = Modifier.size(14.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = if (progress.value > 0f) "Hold..." else "Hold to Remove",
+                text = if (progress.value > 0f) "Hold..." else "Remove",
                 color = textColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold

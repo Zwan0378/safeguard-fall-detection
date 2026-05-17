@@ -10,10 +10,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 
-/**
- * Global "is dark mode on" state. Any composable can read or toggle this
- * via LocalDarkMode.current.
- */
 val LocalDarkMode = compositionLocalOf<MutableState<Boolean>> {
     error("LocalDarkMode not provided — wrap your composables in SafeGuardTheme")
 }
