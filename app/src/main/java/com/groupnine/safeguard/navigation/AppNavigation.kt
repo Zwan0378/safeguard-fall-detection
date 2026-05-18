@@ -58,7 +58,6 @@ object Routes {
 private val bottomNavScreens = setOf(
     Routes.DASHBOARD,
     Routes.PROFILE,
-    Routes.EMERGENCY_PROMPT
 )
 
 private val topBarOnlyScreens = setOf(
