@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
+import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -69,6 +70,7 @@ class CarerPairingViewModel : ViewModel() {
                     firestore.collection("users").document(carerUid)
                         .update("seniors", carerSeniors).await()
                 }
+                Session.currentUser.value?.seniors?.add(User(seniorUid, seniorName))
 
                 // 5. Delete used pairing code
                 firestore.collection("pairing_codes").document(code.uppercase()).delete()

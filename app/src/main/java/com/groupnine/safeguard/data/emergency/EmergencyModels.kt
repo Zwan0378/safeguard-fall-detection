@@ -1,14 +1,10 @@
 package com.groupnine.safeguard.data.emergency
 
 data class AlertPatient(
-    val name: String,
-    val phoneNumber: String,
+    val uid: String,
     val latitude: Double,
-    val longitude: Double,
-    val locationLabel: String,
-    val triggeredMinutesAgo: Int
+    val longitude: Double
 )
-
 
 data class NearbyHospital(
     val name: String,

@@ -35,17 +35,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var navController: NavHostController
     private var pendingDestination: String? = null
 
-    @RequiresApi(Build.VERSION_CODES.O)
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         createSosAlertsChannel()
         createEmergencyPromptChannel()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        }
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
 
         handleIntent(intent)
 
@@ -71,7 +69,8 @@ class MainActivity : ComponentActivity() {
                     locationPermissionLauncher.launch(
                         arrayOf(
                             Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.ACCESS_COARSE_LOCATION
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                            Manifest.permission.POST_NOTIFICATIONS
                         )
                     )
                 }
@@ -130,6 +129,12 @@ class MainActivity : ComponentActivity() {
         when (destination) {
             "emergency_prompt" -> {
                 navController.navigate(Routes.EMERGENCY_PROMPT) {
+                    launchSingleTop = true
+                    popUpTo(navController.graph.startDestinationId)
+                }
+            }
+            "emergency_reporting" -> {
+                navController.navigate(Routes.EMERGENCY_REPORTING) {
                     launchSingleTop = true
                     popUpTo(navController.graph.startDestinationId)
                 }

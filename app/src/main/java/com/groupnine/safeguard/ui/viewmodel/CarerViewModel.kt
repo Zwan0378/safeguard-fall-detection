@@ -69,6 +69,8 @@ class CarerViewModel : ViewModel() {
                         }
                     }
                     _seniors.value = loaded
+                    Session.currentUser.value?.seniors?.clear()
+                    Session.currentUser.value?.seniors?.addAll(loaded)
                     _isLoading.value = false
                 }
             }
