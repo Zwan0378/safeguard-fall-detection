@@ -64,6 +64,8 @@ class SeniorViewModel : ViewModel() {
                         }
                     }.awaitAll().filterNotNull()
                     _carers.value = loaded
+                    Session.currentUser.value?.carers?.clear()
+                    Session.currentUser.value?.carers?.addAll(loaded)
                     _isLoading.value = false
                 }
             }
@@ -97,6 +99,7 @@ class SeniorViewModel : ViewModel() {
                             .update("carers", seniorCarers).await()
                     }
                 }
+                Session.currentUser.value?.carers?.add(User(carerUid, carerName))
 
                 // Add senior to carer's seniors list
                 val carerSeniors = ((carerDoc.get("seniors") as? List<*>)

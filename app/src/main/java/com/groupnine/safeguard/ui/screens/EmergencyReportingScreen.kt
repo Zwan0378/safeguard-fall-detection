@@ -71,7 +71,6 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import androidx.preference.PreferenceManager
 import com.groupnine.safeguard.ScreenPreview
-import com.groupnine.safeguard.data.Incident
 import com.groupnine.safeguard.ui.viewmodel.IncidentViewModel
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory

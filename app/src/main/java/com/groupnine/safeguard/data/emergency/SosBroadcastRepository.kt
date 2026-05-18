@@ -3,22 +3,35 @@ package com.groupnine.safeguard.data.emergency
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
-import retrofit2.http.GET
-import retrofit2.http.Query
+import retrofit2.http.POST
+import retrofit2.http.Body
 import java.util.concurrent.TimeUnit
 
+data class SosBroadcastRequest(
+    val uid: String,
+    val latitude: Double,
+    val longitude: Double
+)
+
+data class SosBroadcastResponse(
+    val success: Boolean,
+    val message: String,
+    val successCount: Int,
+    val failureCount: Int,
+    val total: Int
+)
+
 interface SosBroadcastApi {
-    @GET("api/sos-broadcast")
-    suspend fun broadcastSos(@Query("data") query: String): Response<*>
+    @POST("sos_broadcast")
+    suspend fun broadcastSos(@Body body: SosBroadcastRequest): Response<SosBroadcastResponse>
 }
 
 
 object SosBroadcastRepository {
-    private const val URL = "https://sos-broadcast-f47gturt6a-uc.a.run.app"
+    private const val BASE_URL = "https://us-central1-safeguard-158ac.cloudfunctions.net/"
 
     // Single Retrofit instance shared across calls.
     private val api: SosBroadcastApi by lazy {
@@ -28,7 +41,7 @@ object SosBroadcastRepository {
             .build()
 
         Retrofit.Builder()
-            .baseUrl(URL)
+            .baseUrl(BASE_URL)
             .client(httpClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
@@ -39,17 +52,10 @@ object SosBroadcastRepository {
         uid: String,
         latitude: Double,
         longitude: Double
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<SosBroadcastResponse?> = withContext(Dispatchers.IO) {
         runCatching {
-            val body = """
-                {
-                    "uid": "$uid",
-                    "latitude": "$latitude",
-                    "longitude": "$longitude"
-                }
-            """.trimIndent()
-            val response = api.broadcastSos(body)
-            (response.body() as ResponseBody?)?.string() ?: ""
+            val response = api.broadcastSos(SosBroadcastRequest(uid, latitude, longitude))
+            response.body()
         }
     }
 }
