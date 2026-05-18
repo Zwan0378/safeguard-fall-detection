@@ -34,7 +34,7 @@ def sos_broadcast(req: https_fn.Request) -> https_fn.Response:
     uid = data.get("uid")
     latitude = data.get("latitude")
     longitude = data.get("longitude")
-    if not uid or not latitude or not longitude:
+    if uid is None or latitude is None or longitude is None:
         return https_fn.Response("Missing Fields", 400)
 
     senior = get_db().collection("users").document(uid).get()

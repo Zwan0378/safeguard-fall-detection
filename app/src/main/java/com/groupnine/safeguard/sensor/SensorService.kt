@@ -34,6 +34,7 @@ import com.groupnine.safeguard.MainActivity
 import com.groupnine.safeguard.R
 import com.groupnine.safeguard.data.IncidentRepository
 import com.groupnine.safeguard.data.IncidentTypes
+import com.groupnine.safeguard.data.emergency.SosBroadcastRepository
 import com.groupnine.safeguard.data.local.AppDatabase
 import com.groupnine.safeguard.location.LocationHelper
 import com.groupnine.safeguard.session.Session
@@ -99,7 +100,10 @@ class SensorService : Service(), SensorEventListener {
                 val location = LocationHelper.getCurrentLocation(applicationContext)
                 val locationString = location?.let { "${it.latitude},${it.longitude}" }
 
-                // TODO Launch cloud function for sos notification
+                if (activeUser == null || location == null) return@launch
+
+                val response = SosBroadcastRepository.broadcastSos(activeUser.uid, location.latitude, location.longitude)
+                Log.i("SafeGuard", "Broadcast Response: $response")
 
                 val dao = AppDatabase.getInstance(applicationContext).incidentDao()
                 val repo = IncidentRepository(dao)
