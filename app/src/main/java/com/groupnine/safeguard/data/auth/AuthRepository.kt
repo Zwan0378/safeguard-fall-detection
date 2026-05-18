@@ -1,14 +1,16 @@
 package com.groupnine.safeguard.data.auth
 
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.tasks.await
-import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.firestore.SetOptions
+import com.groupnine.safeguard.data.ActiveUser
+import com.groupnine.safeguard.data.User
+import kotlinx.coroutines.tasks.await
 
 class AuthRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
@@ -40,11 +42,9 @@ class AuthRepository(
         val email = user.email
             ?: return AuthResult.Error("Account has no email")
 
-        // 1. Reauthenticate with current password
         val credential = EmailAuthProvider.getCredential(email, currentPassword)
         user.reauthenticate(credential).await()
 
-        // 2. Update password
         user.updatePassword(newPassword).await()
 
         AuthResult.Success(Unit)
@@ -84,6 +84,48 @@ class AuthRepository(
     suspend fun fetchUserProfile(uid: String): UserProfile? = try {
         val snapshot = firestore.collection("users").document(uid).get().await()
         snapshot.data?.let { UserProfile.fromMap(it) }
+    } catch (_: Exception) {
+        null
+    }
+
+    suspend fun fetchActiveUser(uid: String): ActiveUser? = try {
+        val snapshot = firestore.collection("users").document(uid).get().await()
+        val data = snapshot.data ?: return null
+
+        val fullName = data["fullName"] as? String
+            ?: data["name"] as? String
+            ?: ""
+
+        val carers = (data["carers"] as? List<*>)?.mapNotNull { entry ->
+            when (entry) {
+                is Map<*, *> -> {
+                    val u = entry["uid"] as? String ?: return@mapNotNull null
+                    val n = entry["fullName"] as? String ?: "Unknown"
+                    User(uid = u, name = n)
+                }
+                is String -> User(uid = entry, name = "Unknown") // legacy fallback
+                else -> null
+            }
+        } ?: emptyList()
+
+        val seniors = (data["seniors"] as? List<*>)?.mapNotNull { entry ->
+            when (entry) {
+                is Map<*, *> -> {
+                    val u = entry["uid"] as? String ?: return@mapNotNull null
+                    val n = entry["fullName"] as? String ?: "Unknown"
+                    User(uid = u, name = n)
+                }
+                is String -> User(uid = entry, name = "Unknown")
+                else -> null
+            }
+        } ?: emptyList()
+
+        ActiveUser(
+            uid = uid,
+            name = fullName,
+            seniors = seniors.toMutableList(),
+            carers = carers.toMutableList()
+        )
     } catch (_: Exception) {
         null
     }

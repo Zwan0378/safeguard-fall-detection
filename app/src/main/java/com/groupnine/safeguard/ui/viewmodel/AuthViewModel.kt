@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.groupnine.safeguard.data.ActiveUser
 import com.groupnine.safeguard.data.auth.AuthRepository
 import com.groupnine.safeguard.data.auth.AuthResult
-import com.groupnine.safeguard.data.auth.UserProfile
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +35,9 @@ class AuthViewModel(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             when (val result = repo.signIn(email, password)) {
                 is AuthResult.Success -> {
-                    Session.login(ActiveUser(uid = result.data.uid, name = result.data.fullName))
+                    val activeUser = repo.fetchActiveUser(result.data.uid)
+                        ?: ActiveUser(uid = result.data.uid, name = result.data.fullName)
+                    Session.login(activeUser)
                     _uiState.update { it.copy(isLoading = false, isAuthSuccess = true) }
                 }
                 is AuthResult.Error -> _uiState.update {

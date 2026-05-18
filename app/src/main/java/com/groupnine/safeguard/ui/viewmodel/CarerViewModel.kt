@@ -4,9 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
-import com.groupnine.safeguard.data.Status
 import com.groupnine.safeguard.data.User
-import com.groupnine.safeguard.data.auth.AuthRepository
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +16,6 @@ import kotlinx.coroutines.tasks.await
 class CarerViewModel : ViewModel() {
 
     private val firestore = FirebaseFirestore.getInstance()
-    private val authRepository = AuthRepository()
 
     private val _seniors = MutableStateFlow<List<User>>(emptyList())
     val seniors: StateFlow<List<User>> = _seniors
@@ -30,54 +27,49 @@ class CarerViewModel : ViewModel() {
 
     init {
         viewModelScope.launch {
-            val uid = Session.currentUser.value?.uid
-                ?: Session.currentUser.filterNotNull().first().uid
-            loadSeniors(uid)
+            val sessionUser = Session.currentUser.value
+                ?: Session.currentUser.filterNotNull().first()
+
+            if (sessionUser.seniors.isNotEmpty()) {
+                _seniors.value = sessionUser.seniors.toList()
+                _isLoading.value = false
+            }
+
+            listenToSeniors(sessionUser.uid)
         }
     }
 
-    private fun loadSeniors(carerUid: String) {
+    private fun listenToSeniors(carerUid: String) {
         listenerReg = firestore.collection("users").document(carerUid)
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot == null) return@addSnapshotListener
 
-                val seniorIds = (snapshot.get("seniors") as? List<*> ?: emptyList<Any>())
-                    .mapNotNull { entry ->
-                        when (entry) {
-                            is String -> entry
-                            is Map<*, *> -> entry["uid"] as? String
-                            else -> null
+                val seniors = (snapshot.get("seniors") as? List<*>)?.mapNotNull { entry ->
+                    when (entry) {
+                        is Map<*, *> -> {
+                            val uid = entry["uid"] as? String ?: return@mapNotNull null
+                            val name = entry["fullName"] as? String ?: "Unknown"
+                            User(uid = uid, name = name)
                         }
+                        is String -> User(uid = entry, name = "Unknown") // legacy fallback
+                        else -> null
                     }
+                } ?: emptyList()
 
-                if (seniorIds.isEmpty()) {
-                    _seniors.value = emptyList()
-                    _isLoading.value = false
-                    return@addSnapshotListener
-                }
+                _seniors.value = seniors
+                _isLoading.value = false
 
-                viewModelScope.launch {
-                    val loaded = seniorIds.mapNotNull { uid ->
-                        try {
-                            val doc = firestore.collection("users").document(uid).get().await()
-                            val name = doc.getString("fullName") ?: doc.getString("name") ?: "Unknown"
-                            val statusStr = doc.getString("status") ?: "SAFE"
-                            val status = runCatching { Status.valueOf(statusStr) }.getOrDefault(Status.SAFE)
-                            User(uid = uid, name = name, status = status)
-                        } catch (_: Exception) {
-                            null
-                        }
-                    }
-                    _seniors.value = loaded
-                    Session.currentUser.value?.seniors?.clear()
-                    Session.currentUser.value?.seniors?.addAll(loaded)
-                    _isLoading.value = false
-                }
+                Session.currentUser.value?.seniors?.clear()
+                Session.currentUser.value?.seniors?.addAll(seniors)
             }
     }
 
     fun removeSenior(seniorUid: String) {
         val carerUid = Session.currentUser.value?.uid ?: return
+
+        _seniors.value = _seniors.value.filter { it.uid != seniorUid }
+        Session.currentUser.value?.seniors?.removeIf { it.uid == seniorUid }
+
         viewModelScope.launch {
             try {
                 val doc = firestore.collection("users").document(carerUid).get().await()
@@ -88,7 +80,7 @@ class CarerViewModel : ViewModel() {
                 firestore.collection("users").document(carerUid)
                     .update("seniors", current)
                     .await()
-            } catch (_: Exception) {}
+            } catch (_: Exception) { /* UI already reflects the removal */ }
         }
     }
 
