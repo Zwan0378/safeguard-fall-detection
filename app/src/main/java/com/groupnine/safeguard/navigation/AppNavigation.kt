@@ -82,20 +82,16 @@ fun SafeGuardApp(navController: NavHostController) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Routes.LOGIN
 
-    // If Firebase has a persisted user, skip login screen on app launch.
     val startDestination = remember {
         if (FirebaseAuth.getInstance().currentUser != null) Routes.DASHBOARD
         else Routes.LOGIN
     }
 
-    // Session is in-memory only and is lost across process death.
-    // When auto-resuming a Firebase session, refetch the profile from Firestore
-    // and rebuild the in-memory Session so Dashboard / Profile show the right user.
     LaunchedEffect(Unit) {
         val firebaseUser = FirebaseAuth.getInstance().currentUser
         if (firebaseUser != null && Session.currentUser.value == null) {
-            val profile = AuthRepository().fetchUserProfile(firebaseUser.uid)
-            profile?.let { Session.login(it.toActiveUser()) }
+            val activeUser = AuthRepository().fetchActiveUser(firebaseUser.uid)
+            activeUser?.let { Session.login(it) }
         }
     }
 
