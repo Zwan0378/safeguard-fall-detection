@@ -10,3 +10,4 @@
 local.properties
 # Firebase
 app/google-services.json
+venv/
