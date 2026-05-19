@@ -35,12 +35,19 @@ import com.groupnine.safeguard.R
 import com.google.firebase.firestore.FirebaseFirestore
 import com.groupnine.safeguard.data.IncidentRepository
 import com.groupnine.safeguard.data.IncidentTypes
+import com.groupnine.safeguard.data.PreferencesRepository
 import com.groupnine.safeguard.data.emergency.SosBroadcastRepository
 import com.groupnine.safeguard.data.local.AppDatabase
 import com.groupnine.safeguard.location.LocationHelper
 import com.groupnine.safeguard.session.Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
@@ -50,12 +57,11 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
-// Sensor Foreground Service to register sensor listeners
 class SensorService : Service(), SensorEventListener {
     private lateinit var sensorManager: SensorManager
     private var accelerometer: Sensor? = null
     private var lastTrigger: Long = 0L
-    private var baselineMagnitude: Float = 9.8f   // estimated gravity at rest
+    private var baselineMagnitude: Float = 9.8f
     private var sampleCount: Int = 0
 
     private val ringBuffer = ShortArray(BUFFER_SIZE)
@@ -74,7 +80,10 @@ class SensorService : Service(), SensorEventListener {
     private var isRecording = false
     private var audioRecord: AudioRecord? = null
 
-    @RequiresPermission(allOf= [Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS])
+    private var sensorSimulator: SensorSimulator? = null
+    private val serviceScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    @RequiresPermission(allOf = [Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS])
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             this.startForeground(
@@ -82,13 +91,27 @@ class SensorService : Service(), SensorEventListener {
                 createNotification(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             )
-        }
-        else {
+        } else {
             this.startForeground(1, createNotification())
         }
 
         this.startAccelerometer()
         this.startMicrophone()
+
+        serviceScope.launch {
+            val prefsRepo = PreferencesRepository(
+                AppDatabase.getInstance(applicationContext).appPreferencesDao()
+            )
+            prefsRepo.observePreferences()
+                .map { it.demoTriggerCount }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { newCount ->
+                    Log.i("SafeGuard", "Demo trigger received (count=$newCount)")
+                    delay(800)
+                    playDemoFallOnce()
+                }
+        }
 
         EmergencySessionManager.onCancel = {
             CoroutineScope(Dispatchers.IO).launch {
@@ -102,7 +125,15 @@ class SensorService : Service(), SensorEventListener {
 
         EmergencySessionManager.onFinalTrigger = { type ->
             CoroutineScope(Dispatchers.IO).launch {
-                Log.i("SafeGuard", "Sending SOS Broadcast")
+                Log.i("SafeGuard", "Countdown finished, escalating to ALERT and sending SOS Broadcast")
+
+                val uid = Session.currentUser.value?.uid
+                if (uid != null) {
+                    FirebaseFirestore.getInstance()
+                        .collection("users")
+                        .document(uid)
+                        .update("status", "ALERT")
+                }
 
                 val activeUser = Session.currentUser.value
                 val seniorName = activeUser?.name ?: "Unknown"
@@ -124,13 +155,22 @@ class SensorService : Service(), SensorEventListener {
                     location = locationString,
                     carerUids = carerUids
                 )
+
+                delay(60_000)
+                if (uid != null) {
+                    FirebaseFirestore.getInstance()
+                        .collection("users")
+                        .document(uid)
+                        .update("status", "SAFE")
+                    Log.i("SafeGuard", "Auto-reset status to SAFE after 60s")
+                }
             }
         }
 
         return START_STICKY
     }
 
-    @RequiresPermission(allOf= [Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS])
+    @RequiresPermission(allOf = [Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS])
     private fun startMicrophone() {
         if (this.isRecording) return
 
@@ -140,7 +180,6 @@ class SensorService : Service(), SensorEventListener {
             AudioFormat.ENCODING_PCM_16BIT
         )
 
-        // Initialise microphone recording
         this.audioRecord = AudioRecord(
             MediaRecorder.AudioSource.MIC,
             SAMPLE_RATE,
@@ -151,11 +190,10 @@ class SensorService : Service(), SensorEventListener {
         this.audioRecord?.startRecording()
         this.isRecording = true
 
-        // Run in thread to avoid blocking main thread
         Thread { this.handleMicrophone(bufferSize) }.start()
     }
 
-    @RequiresPermission(allOf= [Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS])
+    @RequiresPermission(allOf = [Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS])
     private fun handleMicrophone(bufferSize: Int) {
         val buffer = ShortArray(bufferSize / 2)
         var spikeState = 0
@@ -280,23 +318,28 @@ class SensorService : Service(), SensorEventListener {
         this.sensorManager.registerListener(this, this.accelerometer, SensorManager.SENSOR_DELAY_NORMAL)
     }
 
+    @SuppressLint("MissingPermission")
+    private fun playDemoFallOnce() {
+        val sim = sensorSimulator ?: SensorSimulator(applicationContext).also {
+            sensorSimulator = it
+        }
+        sim.playOnce(serviceScope) { sample ->
+            handleAccelerometer(sample.magnitude)
+        }
+    }
+
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     private fun handleAccelerometer(magnitude: Float) {
         val now = System.currentTimeMillis()
 
-        // Build a running baseline from the first 10 readings (device at rest, ~2 seconds)
         if (sampleCount < 10) {
             baselineMagnitude = (baselineMagnitude * sampleCount + magnitude) / (sampleCount + 1)
             sampleCount++
             return
         }
 
-        // Cooldown: don't trigger more than once every 5 seconds
         if (now - this.lastTrigger < 5000) return
 
-        // ⚠️ FALL DETECTION THRESHOLD — adjust this value before production:
-        //   Low  (0.2f) = triggers on any slight movement, good for emulator testing
-        //   High (10f)  = triggers only on strong falls, good for real device
         val FALL_THRESHOLD = 0.2f
         if (magnitude > baselineMagnitude + FALL_THRESHOLD) {
             this.lastTrigger = now
@@ -308,7 +351,6 @@ class SensorService : Service(), SensorEventListener {
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
 
-        // Convert delta coordinates into scalar
         val x = event.values[0]
         val y = event.values[1]
         val z = event.values[2]
@@ -317,7 +359,6 @@ class SensorService : Service(), SensorEventListener {
         this.handleAccelerometer(magnitude)
     }
 
-    // Generic worker queueing function
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     private inline fun <T, reified W : ListenableWorker> enqueueWorker(value: T, name: String) {
         val data = workDataOf(name to value)
@@ -344,7 +385,7 @@ class SensorService : Service(), SensorEventListener {
             FirebaseFirestore.getInstance()
                 .collection("users")
                 .document(uid)
-                .update("status", "ALERT")
+                .update("status", "PENDING")
         }
 
         val intent = Intent(this, MainActivity::class.java).apply {
@@ -356,8 +397,7 @@ class SensorService : Service(), SensorEventListener {
             this,
             1002,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val notification = NotificationCompat.Builder(this, "emergency_channel")
@@ -405,6 +445,10 @@ class SensorService : Service(), SensorEventListener {
         this.audioRecord?.release()
         this.audioRecord = null
 
+        sensorSimulator?.stop()
+        sensorSimulator = null
+        serviceScope.cancel()
+
         this.sensorManager.unregisterListener(this)
         AudioModel.close()
         super.onDestroy()
@@ -412,7 +456,6 @@ class SensorService : Service(), SensorEventListener {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    // Create permanent notification to display when sensors are enabled
     private fun createNotification(): Notification {
         val channelId = "sensor_channel"
 

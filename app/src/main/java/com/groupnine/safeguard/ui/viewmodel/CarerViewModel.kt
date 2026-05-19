@@ -54,7 +54,7 @@ class CarerViewModel : ViewModel() {
                             val name = entry["fullName"] as? String ?: "Unknown"
                             User(uid = uid, name = name).also { it.status = existing[uid]?.status ?: Status.SAFE }
                         }
-                        is String -> User(uid = entry, name = "Unknown") // legacy fallback
+                        is String -> User(uid = entry, name = "Unknown")
                         else -> null
                     }
                 } ?: emptyList()
@@ -70,17 +70,19 @@ class CarerViewModel : ViewModel() {
     }
 
     private fun listenToSeniorStatuses(seniorUids: List<String>) {
-        // Remove listeners for seniors no longer in the list
         val toRemove = seniorStatusListeners.keys - seniorUids.toSet()
         toRemove.forEach { uid -> seniorStatusListeners.remove(uid)?.remove() }
 
-        // Add listeners only for new seniors not already being listened to
         seniorUids.filter { it !in seniorStatusListeners }.forEach { uid ->
             val reg = firestore.collection("users").document(uid)
                 .addSnapshotListener { snapshot, _ ->
                     if (snapshot == null) return@addSnapshotListener
                     val statusStr = snapshot.getString("status")
-                    val status = if (statusStr == "ALERT") Status.ALERT else Status.SAFE
+                    val status = when (statusStr) {
+                        "ALERT" -> Status.ALERT
+                        "PENDING" -> Status.PENDING
+                        else -> Status.SAFE
+                    }
                     _seniors.value = _seniors.value.map { senior ->
                         if (senior.uid == uid) User(uid = senior.uid, name = senior.name).also { it.status = status }
                         else senior
@@ -106,7 +108,7 @@ class CarerViewModel : ViewModel() {
                 firestore.collection("users").document(carerUid)
                     .update("seniors", current)
                     .await()
-            } catch (_: Exception) { /* UI already reflects the removal */ }
+            } catch (_: Exception) { }
         }
     }
 

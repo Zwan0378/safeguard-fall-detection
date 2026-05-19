@@ -30,7 +30,6 @@ class SeniorViewModel : ViewModel() {
             val sessionUser = Session.currentUser.value
                 ?: Session.currentUser.filterNotNull().first()
 
-            // Instant first render from Session (avoids loading spinner on re-entry).
             if (sessionUser.carers.isNotEmpty()) {
                 _carers.value = sessionUser.carers.toList()
                 _isLoading.value = false
@@ -52,7 +51,7 @@ class SeniorViewModel : ViewModel() {
                             val name = entry["fullName"] as? String ?: "Unknown"
                             User(uid = uid, name = name)
                         }
-                        is String -> User(uid = entry, name = "Unknown") // legacy fallback
+                        is String -> User(uid = entry, name = "Unknown")
                         else -> null
                     }
                 } ?: emptyList()
@@ -65,14 +64,14 @@ class SeniorViewModel : ViewModel() {
             }
     }
 
-    fun setAlertStatus(alert: Boolean) {
+    fun setStatus(statusStr: String) {
         val uid = Session.currentUser.value?.uid ?: return
         viewModelScope.launch {
             try {
                 firestore.collection("users").document(uid)
-                    .update("status", if (alert) "ALERT" else "SAFE")
+                    .update("status", statusStr)
                     .await()
-            } catch (_: Exception) { /* best effort */ }
+            } catch (_: Exception) { }
         }
     }
 

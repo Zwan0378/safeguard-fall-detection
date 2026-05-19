@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -34,10 +35,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +63,7 @@ import com.groupnine.safeguard.navigation.Routes
 import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.theme.LocalDarkMode
 import com.groupnine.safeguard.ui.viewmodel.ProfileViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 
@@ -84,6 +89,14 @@ fun ProfileScreen(
     val darkModeState = LocalDarkMode.current
 
     val profile by profileViewModel.profile.collectAsStateWithLifecycle()
+
+    var demoSwitchOn by remember { mutableStateOf(false) }
+    LaunchedEffect(demoSwitchOn) {
+        if (demoSwitchOn) {
+            delay(1000)
+            demoSwitchOn = false
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -267,6 +280,42 @@ fun ProfileScreen(
                 onClick = { darkModeState.value = !darkModeState.value }
             )
         }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        ProfileSection(title = "Demo") {
+            ProfileRow(
+                icon = Icons.Filled.Science,
+                label = "Trigger Demo Fall (CSV simulator)",
+                trailing = {
+                    Switch(
+                        checked = demoSwitchOn,
+                        onCheckedChange = { newValue ->
+                            if (newValue && !demoSwitchOn) {
+                                demoSwitchOn = true
+                                coroutineScope.launch { prefsRepo.triggerDemoFall() }
+                            }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = MaterialTheme.colorScheme.primary
+                        )
+                    )
+                },
+                onClick = {
+                    if (!demoSwitchOn) {
+                        demoSwitchOn = true
+                        coroutineScope.launch { prefsRepo.triggerDemoFall() }
+                    }
+                }
+            )
+        }
+
+        Text(
+            text = "Flip the switch to play one fall sequence from the bundled fall-detection dataset (CSV). The EmergencyPromptScreen will appear ~3 seconds later. The switch auto-resets so you can trigger another fall.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp)
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
 

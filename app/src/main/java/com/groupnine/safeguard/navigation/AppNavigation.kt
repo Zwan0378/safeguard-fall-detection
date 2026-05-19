@@ -97,6 +97,13 @@ fun SafeGuardApp(navController: NavHostController) {
         }
     }
 
+    val currentSessionUser by Session.currentUser.collectAsState()
+    LaunchedEffect(currentSessionUser?.uid) {
+        if (currentSessionUser != null) {
+            AuthRepository().refreshFcmToken()
+        }
+    }
+
     val emergencyState by EmergencySessionManager.state.collectAsState()
     LaunchedEffect(emergencyState.remainingSeconds) {
         if (emergencyState.remainingSeconds > 0 && currentRoute != Routes.EMERGENCY_PROMPT) {
