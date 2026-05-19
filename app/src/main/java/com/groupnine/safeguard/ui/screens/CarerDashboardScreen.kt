@@ -66,7 +66,6 @@ internal fun CarerModeContent(navController: NavController, carerViewModel: Care
     Column(
         modifier = Modifier.padding(horizontal = 24.dp)
     ) {
-        // Welcome banner with Add Senior + Edit Senior stacked on the right
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -101,7 +100,6 @@ internal fun CarerModeContent(navController: NavController, carerViewModel: Care
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Column(horizontalAlignment = Alignment.End) {
-                    // Add Senior button
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -159,7 +157,6 @@ internal fun CarerModeContent(navController: NavController, carerViewModel: Care
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // System Status card
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
@@ -227,7 +224,6 @@ internal fun CarerModeContent(navController: NavController, carerViewModel: Care
 
         when {
             isLoading -> {
-                // Loading state
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
                     contentAlignment = Alignment.Center
@@ -240,7 +236,6 @@ internal fun CarerModeContent(navController: NavController, carerViewModel: Care
                 }
             }
             seniors.isEmpty() -> {
-                // Empty state — no paired seniors yet
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -269,7 +264,6 @@ internal fun CarerModeContent(navController: NavController, carerViewModel: Care
                 }
             }
             else -> {
-                // Real seniors from Firestore
                 LazyColumn(modifier = Modifier.fillMaxWidth()) {
                     items(seniors.filter { it.status == Status.ALERT }) { alertSenior ->
                         FallAlertCard(seniorName = alertSenior.name)
@@ -308,17 +302,30 @@ private fun PatientCard(
     user: User,
     isEditing: Boolean
 ) {
-    val isCritical = user.status == Status.ALERT
-    val onClick = if (isCritical) {{ navController.navigate(Routes.EMERGENCY_REPORTING) }} else {{}}
-    val cardColour = if (isCritical) Color(0xFFFFE4E4) else MaterialTheme.colorScheme.surface
-    val statusColor = if (isCritical) Color(0xFFEF4444) else Status.SAFE.colour
-    val statusText = if (isCritical) "Unsafe" else "Safe"
+    val isAlert = user.status == Status.ALERT
+    val cardColour = if (isAlert) Color(0xFFFFE4E4) else MaterialTheme.colorScheme.surface
+    val statusColor = when (user.status) {
+        Status.ALERT -> Color(0xFFEF4444)
+        Status.PENDING -> Status.PENDING.colour
+        else -> Status.SAFE.colour
+    }
+    val statusText = when (user.status) {
+        Status.ALERT -> "Unsafe"
+        Status.PENDING -> "Pending"
+        else -> "Safe"
+    }
+
+    val baseModifier = Modifier
+        .fillMaxWidth()
+        .shadow(6.dp, RoundedCornerShape(14.dp))
+    val cardModifier = if (isAlert) {
+        baseModifier.clickable { navController.navigate(Routes.EMERGENCY_REPORTING) }
+    } else {
+        baseModifier
+    }
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(6.dp, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+        modifier = cardModifier,
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = cardColour),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -374,7 +381,7 @@ private fun PatientCard(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error
                 )
-            } else if (isCritical) {
+            } else if (isAlert) {
                 Icon(
                     imageVector = Icons.Filled.ChevronRight,
                     contentDescription = null,
@@ -385,9 +392,6 @@ private fun PatientCard(
     }
 }
 
-/**
- * Red long-strip Emergency Alert card for the Carer dashboard.
- */
 @Composable
 private fun FallAlertCard(seniorName: String) {
     val transition = rememberInfiniteTransition(label = "fall_alert_pulse")
@@ -463,4 +467,3 @@ private fun FallAlertCard(seniorName: String) {
         }
     }
 }
-

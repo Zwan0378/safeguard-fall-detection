@@ -90,6 +90,7 @@ import org.osmdroid.views.overlay.Marker
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.widget.Toast
 
 @Preview
 @Composable
@@ -234,15 +235,22 @@ fun EmergencyReportingScreen(
                 icon = Icons.Filled.Call,
                 iconTint = MaterialTheme.colorScheme.primary,
                 iconBgColor = MaterialTheme.colorScheme.primaryContainer,
-                label = "Call Patient",
+                label = "Call Senior",
                 labelColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
             ) {
-                seniorPhoneNumber
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { openPhoneDialer(context, it) }
+                val phone = seniorPhoneNumber
+                if (!phone.isNullOrBlank()) {
+                    openPhoneDialer(context, phone)
+                } else {
+                    Toast.makeText(
+                        context,
+                        "No phone number available for this Senior",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
 
             QuickActionCard(

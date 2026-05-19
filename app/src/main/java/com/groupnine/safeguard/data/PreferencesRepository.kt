@@ -27,6 +27,11 @@ class PreferencesRepository(
         dao.upsert(current.copy(notificationsEnabled = enabled))
     }
 
+    suspend fun triggerDemoFall() {
+        val current = dao.get() ?: AppPreferencesEntity()
+        dao.upsert(current.copy(demoTriggerCount = current.demoTriggerCount + 1))
+    }
+
     private suspend fun ensureExists() {
         if (dao.get() == null) {
             dao.upsert(AppPreferencesEntity())

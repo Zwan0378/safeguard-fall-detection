@@ -110,7 +110,6 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm
         }
     }
 
-    // Auto-start SensorService if permissions were already granted in a previous session
     LaunchedEffect(hasAllPermissions) {
         if (hasAllPermissions) {
             val sensorIntent = Intent(context, SensorService::class.java)
@@ -124,7 +123,6 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Fall Detection badge
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50.dp))
@@ -143,20 +141,17 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm
         }
 
         if (hasAllPermissions) {
-            // SOS Button — requires a 2.5-second press-and-hold before firing
             PulsingSOSButton(gradient = gradient, onClick = {
-                vm.setAlertStatus(true)
-                EmergencySessionManager.startCountdown(IncidentTypes.MANUAL_SOS,5)
+                vm.setStatus("PENDING")
+                EmergencySessionManager.startCountdown(IncidentTypes.MANUAL_SOS, 5)
                 navController.navigate(Routes.EMERGENCY_PROMPT)
             })
         } else {
-            // Permissions Button - Asks the user for sensor permissions
             SensorPermissionsButton(permissionLauncher, permissionArray)
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Pair with Carer button
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -185,7 +180,6 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // "Your Carers" header with gradient Edit pill on the right
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -510,4 +504,3 @@ private fun PulsingSOSButton(gradient: Brush, onClick: () -> Unit) {
         }
     }
 }
-

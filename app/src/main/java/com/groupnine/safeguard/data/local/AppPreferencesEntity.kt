@@ -7,7 +7,8 @@ import androidx.room.PrimaryKey
 data class AppPreferencesEntity(
     @PrimaryKey val id: String = SINGLETON_ID,
     val darkModeEnabled: Boolean = false,
-    val notificationsEnabled: Boolean = true
+    val notificationsEnabled: Boolean = true,
+    val demoTriggerCount: Long = 0L
 ) {
     companion object {
         const val SINGLETON_ID = "global"
