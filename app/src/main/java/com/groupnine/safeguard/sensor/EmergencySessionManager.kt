@@ -24,7 +24,7 @@ object EmergencySessionManager {
     var onFinalTrigger: ((String) -> Unit)? = null
 
     @OptIn(ExperimentalStdlibApi::class)
-    fun startCountdown(type: String, seconds: Int = 5) {
+    fun startCountdown(type: String, seconds: Int = 30) {
         job?.cancel()
 
         _state.value = EmergencyState(type = type, remainingSeconds = seconds)
