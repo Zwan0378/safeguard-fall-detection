@@ -7,19 +7,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
 import com.google.firebase.auth.FirebaseAuth
-import com.groupnine.safeguard.data.ActiveUser
-import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.data.auth.AuthRepository
+import com.groupnine.safeguard.sensor.EmergencySessionManager
 import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.components.SafeGuardBottomNav
 import com.groupnine.safeguard.ui.components.SafeGuardTopBar
@@ -60,7 +60,6 @@ object Routes {
 private val bottomNavScreens = setOf(
     Routes.DASHBOARD,
     Routes.PROFILE,
-    Routes.EMERGENCY_PROMPT
 )
 
 private val topBarOnlyScreens = setOf(
@@ -81,25 +80,29 @@ private val topBarScreens = setOf(
 ) + topBarOnlyScreens
 
 @Composable
-fun SafeGuardApp() {
-    val navController = rememberNavController()
+fun SafeGuardApp(navController: NavHostController) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Routes.LOGIN
 
-    // If Firebase has a persisted user, skip login screen on app launch.
     val startDestination = remember {
         if (FirebaseAuth.getInstance().currentUser != null) Routes.DASHBOARD
         else Routes.LOGIN
     }
 
-    // Session is in-memory only and is lost across process death.
-    // When auto-resuming a Firebase session, refetch the profile from Firestore
-    // and rebuild the in-memory Session so Dashboard / Profile show the right user.
     LaunchedEffect(Unit) {
         val firebaseUser = FirebaseAuth.getInstance().currentUser
         if (firebaseUser != null && Session.currentUser.value == null) {
-            val profile = AuthRepository().fetchUserProfile(firebaseUser.uid)
-            profile?.let { Session.login(it.toActiveUser()) }
+            val activeUser = AuthRepository().fetchActiveUser(firebaseUser.uid)
+            activeUser?.let { Session.login(it) }
+        }
+    }
+
+    val emergencyState by EmergencySessionManager.state.collectAsState()
+    LaunchedEffect(emergencyState.remainingSeconds) {
+        if (emergencyState.remainingSeconds > 0 && currentRoute != Routes.EMERGENCY_PROMPT) {
+            navController.navigate(Routes.EMERGENCY_PROMPT) {
+                launchSingleTop = true
+            }
         }
     }
 

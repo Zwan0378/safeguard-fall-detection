@@ -76,7 +76,9 @@ fun SafeGuardBottomNav(
                 onClick = {
                     if (currentRoute != Routes.DASHBOARD) {
                         navController.navigate(Routes.DASHBOARD) {
-                            popUpTo(Routes.DASHBOARD) { inclusive = true }
+                            popUpTo(Routes.DASHBOARD) { inclusive = false }
+                            launchSingleTop = true
+                            restoreState = true
                         }
                     }
                 }
@@ -88,7 +90,8 @@ fun SafeGuardBottomNav(
                 onClick = {
                     if (currentRoute != Routes.PROFILE) {
                         navController.navigate(Routes.PROFILE) {
-                            popUpTo(Routes.DASHBOARD) { inclusive = false }
+                            popUpTo(Routes.DASHBOARD) { saveState = true }
+                            launchSingleTop = true
                         }
                     }
                 }

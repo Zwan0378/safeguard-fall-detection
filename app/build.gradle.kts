@@ -52,7 +52,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.work.runtime.ktx)
-    implementation(libs.tensorflow.lite)
 
     // Firebase
     implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
@@ -79,8 +78,16 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
 
+    // Audio ML Model
+    implementation(libs.jtransforms)
+    implementation(libs.litert)
+
     // Map + GPS
     implementation(libs.osmdroid.android)
     implementation(libs.play.services.location)
     implementation("androidx.preference:preference-ktx:1.2.1")
+
+    // Retrofit + Gson converter
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
 }

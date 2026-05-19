@@ -34,7 +34,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
@@ -53,13 +53,14 @@ import com.groupnine.safeguard.data.ActiveUser
 import com.groupnine.safeguard.data.Status
 import com.groupnine.safeguard.data.User
 import com.groupnine.safeguard.session.Session
+import com.groupnine.safeguard.ui.viewmodel.ManageSeniorsViewModel
 
 @Preview
 @Composable
 fun ManageSeniorsScreenPreview() {
     val user = ActiveUser(uid = "1", name = "Sarah Jennings")
     user.addSenior(User(uid = "2", name = "Elena Rossi"))
-    user.addSenior(User(uid = "3", name = "John Doe",))
+    user.addSenior(User(uid = "3", name = "John Doe"))
     user.addSenior(User(uid = "4", name = "Maria Lopez", Status.ALERT))
     Session.login(user)
 
@@ -67,19 +68,11 @@ fun ManageSeniorsScreenPreview() {
 }
 
 @Composable
-fun ManageSeniorsScreen(navController: NavController) {
-    val user = Session.currentUser.collectAsState().value
-
-    val seniors = remember {
-        mutableStateListOf<User>().apply {
-            val sessionSeniors = user?.seniors ?: emptyList()
-            if (sessionSeniors.isEmpty()) {
-                add(User(uid = "5", name = "Johnathan Doe", Status.ALERT))
-            } else {
-                addAll(sessionSeniors)
-            }
-        }
-    }
+fun ManageSeniorsScreen(
+    navController: NavController,
+    vm: ManageSeniorsViewModel = viewModel()
+) {
+    val seniors by vm.seniors.collectAsState()
 
     // Senior currently queued for unbind — drives the confirmation dialog
     var pendingUnbind by remember { mutableStateOf<User?>(null) }
@@ -200,9 +193,7 @@ fun ManageSeniorsScreen(navController: NavController) {
             confirmButton = {
                 TextButton(
                     onClick = {
-                        seniors.remove(target)
-                        // TODO: persist the unbind to ActiveUser / Session
-                        // e.g. Session.currentUser.value?.removeSenior(target)
+                        vm.removeSenior(target.uid)
                         pendingUnbind = null
                     }
                 ) {
