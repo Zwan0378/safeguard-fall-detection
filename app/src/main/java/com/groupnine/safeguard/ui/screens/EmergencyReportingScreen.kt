@@ -1,9 +1,12 @@
 package com.groupnine.safeguard.ui.screens
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -49,8 +52,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,8 +76,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import androidx.preference.PreferenceManager
+import com.google.firebase.firestore.FirebaseFirestore
 import com.groupnine.safeguard.ScreenPreview
+import com.groupnine.safeguard.data.emergency.HospitalRepository
+import com.groupnine.safeguard.data.emergency.NearbyHospital
 import com.groupnine.safeguard.ui.viewmodel.IncidentViewModel
+import kotlinx.coroutines.tasks.await
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
@@ -104,6 +114,29 @@ fun EmergencyReportingScreen(
     val incident = incidents.firstOrNull()
     val seniorName = incident?.seniorName ?: "Unknown"
     val location = parseLocation(incident?.location)
+    val context = LocalContext.current
+
+    var seniorPhoneNumber by remember { mutableStateOf<String?>(null) }
+    var nearestHospital by remember { mutableStateOf<NearbyHospital?>(null) }
+    var isHospitalLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(incident?.seniorUid) {
+        seniorPhoneNumber = incident?.seniorUid?.let { findSeniorPhoneNumber(it) }
+    }
+
+    LaunchedEffect(incident?.location) {
+        if (location == null) {
+            nearestHospital = null
+            isHospitalLoading = false
+        } else {
+            isHospitalLoading = true
+            nearestHospital = HospitalRepository.findNearestHospital(
+                latitude = location.latitude,
+                longitude = location.longitude
+            )
+            isHospitalLoading = false
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -162,6 +195,28 @@ fun EmergencyReportingScreen(
         PatientCard(
             seniorName = seniorName,
             location = location,
+            hospital = nearestHospital,
+            isHospitalLoading = isHospitalLoading,
+            onNavigatePatient = {
+                location?.let {
+                    openMapNavigation(
+                        context = context,
+                        latitude = it.latitude,
+                        longitude = it.longitude,
+                        label = seniorName
+                    )
+                }
+            },
+            onNavigateHospital = {
+                nearestHospital?.let { hospital ->
+                    openMapNavigation(
+                        context = context,
+                        latitude = hospital.latitude,
+                        longitude = hospital.longitude,
+                        label = hospital.name
+                    )
+                }
+            },
             modifier = Modifier
                 .padding(horizontal = 24.dp)
                 .offset(y = (-48).dp)
@@ -184,7 +239,11 @@ fun EmergencyReportingScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-            ) { /* TODO */ }
+            ) {
+                seniorPhoneNumber
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { openPhoneDialer(context, it) }
+            }
 
             QuickActionCard(
                 icon = Icons.Filled.Emergency,
@@ -195,7 +254,9 @@ fun EmergencyReportingScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-            ) { /* TODO */ }
+            ) {
+                openPhoneDialer(context, "000")
+            }
         }
 
         Spacer(modifier = Modifier.height(96.dp))
@@ -439,12 +500,27 @@ private fun createRedMarkerBitmap(): Bitmap {
 private fun PatientCard(
     seniorName: String,
     location: GeoPoint?,
+    hospital: NearbyHospital?,
+    isHospitalLoading: Boolean,
+    onNavigatePatient: () -> Unit,
+    onNavigateHospital: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val locationText = if (location != null) {
         "%.4f, %.4f".format(location.latitude, location.longitude)
     } else {
         "Location unavailable"
+    }
+
+    val patientNavigationValue = if (location != null) "Open Maps" else "Unavailable"
+    val hospitalLabel = hospital?.name ?: "Nearest Hospital"
+    val hospitalValue = when {
+        isHospitalLoading -> "Searching..."
+        hospital != null -> {
+            val distanceText = String.format(Locale.getDefault(), "%.1f", hospital.distanceKm)
+            "${hospital.estimatedMinutes} mins · $distanceText km"
+        }
+        else -> "Unavailable"
     }
 
     Card(
@@ -538,21 +614,21 @@ private fun PatientCard(
             NavigationRow(
                 icon = Icons.Filled.DirectionsCar,
                 label = "Me to Patient",
-                value = "8 mins",
+                value = patientNavigationValue,
                 isPrimary = true,
                 showExternalIcon = true,
-                onClick = { /* TODO */ }
+                onClick = onNavigatePatient
             )
 
             Spacer(modifier = Modifier.height(10.dp))
 
             NavigationRow(
                 icon = Icons.Filled.LocalHospital,
-                label = "To St. Jude Hospital",
-                value = "12 mins",
+                label = hospitalLabel,
+                value = hospitalValue,
                 isPrimary = false,
                 showExternalIcon = true,
-                onClick = { /* TODO */ }
+                onClick = onNavigateHospital
             )
         }
     }
@@ -723,5 +799,48 @@ private fun QuickActionCard(
                 lineHeight = 17.sp
             )
         }
+    }
+}
+
+private suspend fun findSeniorPhoneNumber(seniorUid: String): String? {
+    return runCatching {
+        FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(seniorUid)
+            .get()
+            .await()
+            .getString("phoneNumber")
+            ?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+}
+
+private fun openPhoneDialer(context: Context, phoneNumber: String) {
+    val intent = Intent(Intent.ACTION_DIAL).apply {
+        data = Uri.parse("tel:$phoneNumber")
+    }
+    context.startActivity(intent)
+}
+
+private fun openMapNavigation(
+    context: Context,
+    latitude: Double,
+    longitude: Double,
+    label: String
+) {
+    val googleMapsIntent = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("google.navigation:q=$latitude,$longitude&mode=d")
+    ).apply {
+        setPackage("com.google.android.apps.maps")
+    }
+
+    if (googleMapsIntent.resolveActivity(context.packageManager) != null) {
+        context.startActivity(googleMapsIntent)
+    } else {
+        val fallbackIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(${Uri.encode(label)})")
+        )
+        context.startActivity(fallbackIntent)
     }
 }
