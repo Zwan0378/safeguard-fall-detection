@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -18,6 +19,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.google.firebase.auth.FirebaseAuth
 import com.groupnine.safeguard.data.auth.AuthRepository
+import com.groupnine.safeguard.sensor.EmergencySessionManager
 import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.components.SafeGuardBottomNav
 import com.groupnine.safeguard.ui.components.SafeGuardTopBar
@@ -92,6 +94,15 @@ fun SafeGuardApp(navController: NavHostController) {
         if (firebaseUser != null && Session.currentUser.value == null) {
             val activeUser = AuthRepository().fetchActiveUser(firebaseUser.uid)
             activeUser?.let { Session.login(it) }
+        }
+    }
+
+    val emergencyState by EmergencySessionManager.state.collectAsState()
+    LaunchedEffect(emergencyState.remainingSeconds) {
+        if (emergencyState.remainingSeconds > 0 && currentRoute != Routes.EMERGENCY_PROMPT) {
+            navController.navigate(Routes.EMERGENCY_PROMPT) {
+                launchSingleTop = true
+            }
         }
     }
 

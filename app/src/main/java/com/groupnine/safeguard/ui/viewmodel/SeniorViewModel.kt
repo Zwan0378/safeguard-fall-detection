@@ -65,6 +65,17 @@ class SeniorViewModel : ViewModel() {
             }
     }
 
+    fun setAlertStatus(alert: Boolean) {
+        val uid = Session.currentUser.value?.uid ?: return
+        viewModelScope.launch {
+            try {
+                firestore.collection("users").document(uid)
+                    .update("status", if (alert) "ALERT" else "SAFE")
+                    .await()
+            } catch (_: Exception) { /* best effort */ }
+        }
+    }
+
     fun pairWithCarer(carerUid: String, onResult: (Boolean) -> Unit) {
         val seniorUid = Session.currentUser.value?.uid ?: return
         val seniorName = Session.currentUser.value?.name ?: return

@@ -145,7 +145,8 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm
         if (hasAllPermissions) {
             // SOS Button — requires a 2.5-second press-and-hold before firing
             PulsingSOSButton(gradient = gradient, onClick = {
-                EmergencySessionManager.startCountdown(IncidentTypes.MANUAL_SOS, 5)
+                vm.setAlertStatus(true)
+                EmergencySessionManager.startCountdown(IncidentTypes.MANUAL_SOS,5)
                 navController.navigate(Routes.EMERGENCY_PROMPT)
             })
         } else {

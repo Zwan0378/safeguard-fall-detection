@@ -272,13 +272,10 @@ internal fun CarerModeContent(navController: NavController, carerViewModel: Care
                 // Real seniors from Firestore
                 LazyColumn(modifier = Modifier.fillMaxWidth()) {
                     items(seniors.filter { it.status == Status.ALERT }) { alertSenior ->
-                        FallAlertCard(
-                            seniorName = alertSenior.name,
-                            onClick = { navController.navigate(Routes.EMERGENCY_REPORTING) }
-                        )
+                        FallAlertCard(seniorName = alertSenior.name)
                         Spacer(modifier = Modifier.height(10.dp))
                     }
-                    items(seniors.filter { it.status != Status.ALERT }) { senior ->
+                    items(seniors) { senior ->
                         PatientCard(navController, senior, isEditing = false)
                         Spacer(modifier = Modifier.height(10.dp))
                     }
@@ -313,7 +310,9 @@ private fun PatientCard(
 ) {
     val isCritical = user.status == Status.ALERT
     val onClick = if (isCritical) {{ navController.navigate(Routes.EMERGENCY_REPORTING) }} else {{}}
-    val cardColour = if (isCritical) Color(0xFFF2DADE) else MaterialTheme.colorScheme.surface
+    val cardColour = if (isCritical) Color(0xFFFFE4E4) else MaterialTheme.colorScheme.surface
+    val statusColor = if (isCritical) Color(0xFFEF4444) else Status.SAFE.colour
+    val statusText = if (isCritical) "Unsafe" else "Safe"
 
     Card(
         modifier = Modifier
@@ -345,13 +344,29 @@ private fun PatientCard(
 
             Spacer(modifier = Modifier.width(14.dp))
 
-            Text(
-                text = user.name,
-                modifier = Modifier.weight(1f),
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = user.name,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(statusColor)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = statusText,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
             if (isEditing) {
                 Icon(
@@ -374,10 +389,7 @@ private fun PatientCard(
  * Red long-strip Emergency Alert card for the Carer dashboard.
  */
 @Composable
-private fun FallAlertCard(
-    seniorName: String,
-    onClick: () -> Unit
-) {
+private fun FallAlertCard(seniorName: String) {
     val transition = rememberInfiniteTransition(label = "fall_alert_pulse")
     val haloAlpha by transition.animateFloat(
         initialValue = 0.35f,
@@ -394,8 +406,7 @@ private fun FallAlertCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(6.dp, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .shadow(6.dp, RoundedCornerShape(14.dp)),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = alertRed),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -449,12 +460,6 @@ private fun FallAlertCard(
                     fontWeight = FontWeight.Medium
                 )
             }
-
-            Icon(
-                imageVector = Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = Color.White
-            )
         }
     }
 }

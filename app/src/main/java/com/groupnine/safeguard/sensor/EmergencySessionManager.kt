@@ -40,8 +40,11 @@ object EmergencySessionManager {
         }
     }
 
+    var onCancel: (() -> Unit)? = null
+
     fun cancel() {
         job?.cancel()
         _state.value = _state.value.copy(active = false, remainingSeconds = 0, cancelled = true)
+        onCancel?.invoke()
     }
 }

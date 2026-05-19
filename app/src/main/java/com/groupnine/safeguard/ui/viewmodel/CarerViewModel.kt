@@ -24,6 +24,7 @@ class CarerViewModel : ViewModel() {
     val isLoading: StateFlow<Boolean> = _isLoading
 
     private var listenerReg: ListenerRegistration? = null
+    private val seniorStatusListeners = mutableMapOf<String, ListenerRegistration>()
 
     init {
         viewModelScope.launch {
@@ -44,12 +45,13 @@ class CarerViewModel : ViewModel() {
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot == null) return@addSnapshotListener
 
+                val existing = _seniors.value.associateBy { it.uid }
                 val seniors = (snapshot.get("seniors") as? List<*>)?.mapNotNull { entry ->
                     when (entry) {
                         is Map<*, *> -> {
                             val uid = entry["uid"] as? String ?: return@mapNotNull null
                             val name = entry["fullName"] as? String ?: "Unknown"
-                            User(uid = uid, name = name)
+                            User(uid = uid, name = name).also { it.status = existing[uid]?.status ?: Status.SAFE }
                         }
                         is String -> User(uid = entry, name = "Unknown") // legacy fallback
                         else -> null
@@ -61,7 +63,30 @@ class CarerViewModel : ViewModel() {
 
                 Session.currentUser.value?.seniors?.clear()
                 Session.currentUser.value?.seniors?.addAll(seniors)
+
+                listenToSeniorStatuses(seniors.map { it.uid })
             }
+    }
+
+    private fun listenToSeniorStatuses(seniorUids: List<String>) {
+        // Remove listeners for seniors no longer in the list
+        val toRemove = seniorStatusListeners.keys - seniorUids.toSet()
+        toRemove.forEach { uid -> seniorStatusListeners.remove(uid)?.remove() }
+
+        // Add listeners only for new seniors not already being listened to
+        seniorUids.filter { it !in seniorStatusListeners }.forEach { uid ->
+            val reg = firestore.collection("users").document(uid)
+                .addSnapshotListener { snapshot, _ ->
+                    if (snapshot == null) return@addSnapshotListener
+                    val statusStr = snapshot.getString("status")
+                    val status = if (statusStr == "ALERT") Status.ALERT else Status.SAFE
+                    _seniors.value = _seniors.value.map { senior ->
+                        if (senior.uid == uid) User(uid = senior.uid, name = senior.name).also { it.status = status }
+                        else senior
+                    }
+                }
+            seniorStatusListeners[uid] = reg
+        }
     }
 
     fun removeSenior(seniorUid: String) {
@@ -87,5 +112,6 @@ class CarerViewModel : ViewModel() {
     override fun onCleared() {
         super.onCleared()
         listenerReg?.remove()
+        seniorStatusListeners.values.forEach { it.remove() }
     }
 }

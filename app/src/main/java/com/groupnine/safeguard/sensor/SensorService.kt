@@ -32,6 +32,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.groupnine.safeguard.MainActivity
 import com.groupnine.safeguard.R
+import com.google.firebase.firestore.FirebaseFirestore
 import com.groupnine.safeguard.data.IncidentRepository
 import com.groupnine.safeguard.data.IncidentTypes
 import com.groupnine.safeguard.data.emergency.SosBroadcastRepository
@@ -88,6 +89,16 @@ class SensorService : Service(), SensorEventListener {
 
         this.startAccelerometer()
         this.startMicrophone()
+
+        EmergencySessionManager.onCancel = {
+            CoroutineScope(Dispatchers.IO).launch {
+                val uid = Session.currentUser.value?.uid ?: return@launch
+                FirebaseFirestore.getInstance()
+                    .collection("users")
+                    .document(uid)
+                    .update("status", "SAFE")
+            }
+        }
 
         EmergencySessionManager.onFinalTrigger = { type ->
             CoroutineScope(Dispatchers.IO).launch {
@@ -327,6 +338,14 @@ class SensorService : Service(), SensorEventListener {
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     private fun openEmergencyPrompt(type: String) {
         EmergencySessionManager.startCountdown(type)
+
+        val uid = Session.currentUser.value?.uid
+        if (uid != null) {
+            FirebaseFirestore.getInstance()
+                .collection("users")
+                .document(uid)
+                .update("status", "ALERT")
+        }
 
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
