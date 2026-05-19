@@ -202,10 +202,6 @@ fun EmergencyReportingScreen(
     }
 }
 
-/**
- * Parse a "lat,lng" string into a GeoPoint. Returns null if the string is
- * missing or malformed (e.g., when the SOS was triggered without GPS permission).
- */
 private fun parseLocation(locationString: String?): GeoPoint? {
     if (locationString.isNullOrBlank()) return null
     return try {
@@ -328,11 +324,6 @@ private fun PingingDot() {
 
 // ============= Map Section (real osmdroid map) =============
 
-/**
- * OpenStreetMap-backed map view. Shows a red marker at the given location.
- * If location is null (GPS unavailable when SOS was triggered), displays a
- * "Location unavailable" overlay instead.
- */
 @Composable
 private fun MapSection(location: GeoPoint?) {
     val context = LocalContext.current
@@ -419,10 +410,6 @@ private fun LocationUnavailableOverlay() {
     }
 }
 
-/**
- * Draws a red circle with a white border, programmatically.
- * Used as the marker icon on the map.
- */
 private fun createRedMarkerBitmap(): Bitmap {
     val size = 64
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
