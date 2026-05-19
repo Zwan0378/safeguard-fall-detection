@@ -10,7 +10,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,13 +67,10 @@ fun EmergencyPromptScreenPreview() {
 fun EmergencyPromptScreen(navController: NavController) {
     val state by EmergencySessionManager.state.collectAsState()
 
-    // ===== Hold-to-cancel state =====
-    // 0f = no progress, 1f = held for the full second → fires cancel.
     val holdProgress = remember { Animatable(0f) }
     var isPressed by remember { mutableStateOf(false) }
     val canCancel = !state.cancelled
 
-    // Drives the progress bar based on press / release.
     LaunchedEffect(isPressed, canCancel) {
         if (!canCancel) {
             // Already cancelled — snap progress back to zero and stop.
@@ -83,22 +78,16 @@ fun EmergencyPromptScreen(navController: NavController) {
             return@LaunchedEffect
         }
         if (isPressed) {
-            // Animate from wherever we are up to 1f. If progress is partial (user released
-            // mid-drain then pressed again), the remaining duration is proportional, so
-            // the total time the user must actively hold always sums to ~1 second.
             val remainingMs = ((1f - holdProgress.value) * 1000).toInt().coerceAtLeast(50)
             holdProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = remainingMs, easing = LinearEasing)
             )
-            // Reaching this line means the animation completed without being cancelled —
-            // the user genuinely held for the full second.
             if (holdProgress.value >= 1f) {
                 EmergencySessionManager.cancel()
                 navController.popBackStack()
             }
         } else {
-            // Released before completion — smoothly drain back to 0 over 200ms.
             holdProgress.animateTo(
                 targetValue = 0f,
                 animationSpec = tween(durationMillis = 200, easing = LinearEasing)
@@ -112,28 +101,8 @@ fun EmergencyPromptScreen(navController: NavController) {
             .background(MaterialTheme.colorScheme.background)
             .padding(bottom = 110.dp)
     ) {
-        // Back button
-        Box(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .shadow(3.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .clickable { navController.popBackStack() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        Spacer(modifier = Modifier.height(20.dp))
 
-        // Header: pill + title + description
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -189,7 +158,6 @@ fun EmergencyPromptScreen(navController: NavController) {
             )
         }
 
-        // Flexible space — symmetric around the countdown circle
         Spacer(modifier = Modifier.weight(1f))
 
         Box(
@@ -205,7 +173,6 @@ fun EmergencyPromptScreen(navController: NavController) {
 
         Spacer(modifier = Modifier.weight(1f))
 
-        // Bottom action: Hold-to-cancel button (full-width pill)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -219,8 +186,6 @@ fun EmergencyPromptScreen(navController: NavController) {
                     .clip(CircleShape) // clips the progress fill to the pill shape
                     .background(MaterialTheme.colorScheme.surface)
                     .drawBehind {
-                        // Paint a light-blue rectangle from the left edge whose width
-                        // tracks holdProgress (0f..1f). Clipped to pill by .clip() above.
                         val progress = holdProgress.value
                         if (progress > 0f) {
                             drawRect(
@@ -254,7 +219,6 @@ fun EmergencyPromptScreen(navController: NavController) {
             }
         }
 
-        // Pull the Cancel button up from the bottom padding so it doesn't feel stranded.
         Spacer(modifier = Modifier.weight(0.4f))
     }
 }
