@@ -8,6 +8,7 @@ import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.messaging.FirebaseMessaging
 import com.groupnine.safeguard.data.ActiveUser
 import com.groupnine.safeguard.data.User
 import kotlinx.coroutines.tasks.await
@@ -103,7 +104,7 @@ class AuthRepository(
                     val n = entry["fullName"] as? String ?: "Unknown"
                     User(uid = u, name = n)
                 }
-                is String -> User(uid = entry, name = "Unknown") // legacy fallback
+                is String -> User(uid = entry, name = "Unknown")
                 else -> null
             }
         } ?: emptyList()
@@ -140,17 +141,28 @@ class AuthRepository(
     }
 
     suspend fun sendFcmToken(token: String): AuthResult<Unit> = try {
-        if (currentUserId == null) AuthResult.Error("No current user found")
+        val uid = currentUserId ?: return AuthResult.Error("No current user found")
         firestore
             .collection("users")
-            .document(currentUserId!!)
+            .document(uid)
             .set(mapOf("token" to token), SetOptions.merge())
             .await()
+        android.util.Log.i("SafeGuard/FCM", "Uploaded FCM token to Firestore for uid=$uid token=${token.take(20)}...")
         AuthResult.Success(Unit)
     } catch (_: FirebaseAuthInvalidUserException) {
         AuthResult.Error("No account found for this email.")
     } catch (e: Exception) {
+        android.util.Log.e("SafeGuard/FCM", "sendFcmToken failed: ${e.message}")
         AuthResult.Error(e.localizedMessage ?: "Failed to send notification token")
+    }
+
+    suspend fun refreshFcmToken(): AuthResult<Unit> = try {
+        val token = FirebaseMessaging.getInstance().token.await()
+        android.util.Log.i("SafeGuard/FCM", "Fetched current FCM token: ${token.take(20)}...")
+        sendFcmToken(token)
+    } catch (e: Exception) {
+        android.util.Log.e("SafeGuard/FCM", "refreshFcmToken failed: ${e.message}")
+        AuthResult.Error(e.localizedMessage ?: "Failed to refresh FCM token")
     }
 
     fun signOut() = auth.signOut()
