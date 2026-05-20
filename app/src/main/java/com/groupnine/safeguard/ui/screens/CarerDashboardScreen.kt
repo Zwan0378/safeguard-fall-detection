@@ -265,10 +265,18 @@ internal fun CarerModeContent(navController: NavController, carerViewModel: Care
             }
             else -> {
                 LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    items(seniors.filter { it.status == Status.ALERT }) { alertSenior ->
-                        FallAlertCard(seniorName = alertSenior.name)
-                        Spacer(modifier = Modifier.height(10.dp))
+                    // One consolidated Emergency Alert card listing every alerting senior.
+                    // Showing a separate card per person is noisy and wastes space.
+                    val alertingSeniors = seniors.filter { it.status == Status.ALERT }
+                    if (alertingSeniors.isNotEmpty()) {
+                        item {
+                            FallAlertCard(seniorNames = alertingSeniors.map { it.name })
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
                     }
+
+                    // All seniors — alerting and non-alerting — get a real-time safe/unsafe
+                    // PatientCard so the carer can see everyone's individual status at a glance.
                     items(seniors) { senior ->
                         PatientCard(navController, senior, isEditing = false)
                         Spacer(modifier = Modifier.height(10.dp))
@@ -393,7 +401,7 @@ private fun PatientCard(
 }
 
 @Composable
-private fun FallAlertCard(seniorName: String) {
+private fun FallAlertCard(seniorNames: List<String>) {
     val transition = rememberInfiniteTransition(label = "fall_alert_pulse")
     val haloAlpha by transition.animateFloat(
         initialValue = 0.35f,
@@ -458,7 +466,7 @@ private fun FallAlertCard(seniorName: String) {
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = seniorName,
+                    text = seniorNames.joinToString(", "),
                     color = Color.White.copy(alpha = 0.92f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
