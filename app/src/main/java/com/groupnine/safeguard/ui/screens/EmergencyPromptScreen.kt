@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -110,9 +112,35 @@ fun EmergencyPromptScreen(navController: NavController) {
             .background(MaterialTheme.colorScheme.background)
             .padding(bottom = 110.dp)
     ) {
-        // Top breathing room (no back button — user must Hold-to-Cancel to exit
-        // this screen, preventing accidental dismissal of an active emergency).
-        Spacer(modifier = Modifier.height(80.dp))
+        // Show a back button only when the alert has been cancelled — at that point
+        // there is nothing left to guard against accidental dismissal.
+        if (state.cancelled) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .shadow(4.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable { navController.popBackStack() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        } else {
+            // Top breathing room (no back button — user must Hold-to-Cancel to exit
+            // this screen, preventing accidental dismissal of an active emergency).
+            Spacer(modifier = Modifier.height(80.dp))
+        }
 
         // Header: pill + title + description
         Column(
