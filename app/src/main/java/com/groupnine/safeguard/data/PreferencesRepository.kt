@@ -27,6 +27,11 @@ class PreferencesRepository(
         dao.upsert(current.copy(notificationsEnabled = enabled))
     }
 
+    suspend fun setDefaultDashboard(dashboard: String) {
+        val current = dao.get() ?: AppPreferencesEntity()
+        dao.upsert(current.copy(defaultDashboard = dashboard))
+    }
+
     suspend fun triggerDemoFall() {
         val current = dao.get() ?: AppPreferencesEntity()
         dao.upsert(current.copy(demoTriggerCount = current.demoTriggerCount + 1))

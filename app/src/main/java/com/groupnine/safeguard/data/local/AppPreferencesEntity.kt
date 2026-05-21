@@ -8,7 +8,8 @@ data class AppPreferencesEntity(
     @PrimaryKey val id: String = SINGLETON_ID,
     val darkModeEnabled: Boolean = false,
     val notificationsEnabled: Boolean = true,
-    val demoTriggerCount: Long = 0L
+    val demoTriggerCount: Long = 0L,
+    val defaultDashboard: String = "Senior"
 ) {
     companion object {
         const val SINGLETON_ID = "global"

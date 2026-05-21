@@ -15,6 +15,6 @@ interface AppPreferencesDao {
     @Query("SELECT * FROM app_preferences WHERE id = :id LIMIT 1")
     suspend fun get(id: String = AppPreferencesEntity.SINGLETON_ID): AppPreferencesEntity?
 
-    @Insert(onConflict = OnConflictStrategy.Companion.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(prefs: AppPreferencesEntity)
 }

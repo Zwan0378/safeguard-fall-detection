@@ -1,5 +1,7 @@
 package com.groupnine.safeguard.ui.screens
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -14,8 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -24,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -32,11 +38,15 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.groupnine.safeguard.ScreenPreview
 import com.groupnine.safeguard.data.ActiveUser
+import com.groupnine.safeguard.data.PreferencesRepository
 import com.groupnine.safeguard.data.User
+import com.groupnine.safeguard.data.local.AppDatabase
 import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.theme.GradientEnd
 import com.groupnine.safeguard.ui.theme.GradientStart
+import kotlinx.coroutines.launch
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Preview
 @Composable
 fun SeniorModeContentPreview() {
@@ -47,6 +57,7 @@ fun SeniorModeContentPreview() {
     ScreenPreview(false) { DashboardScreen(rememberNavController()) }
 }
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Preview
 @Composable
 fun CarerModeContentPreview() {
@@ -59,11 +70,16 @@ fun CarerModeContentPreview() {
     ScreenPreview(false) { DashboardScreen(rememberNavController()) }
 }
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 fun DashboardScreen(navController: NavController) {
-    var seniorMode by rememberSaveable {
-        mutableStateOf(Session.currentUser.value?.let { !it.isCarer() } ?: true)
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val prefsRepo = remember {
+        PreferencesRepository(AppDatabase.getInstance(context).appPreferencesDao())
     }
+    val prefs by prefsRepo.observePreferences().collectAsState(initial = null)
+    val seniorMode = (prefs?.defaultDashboard ?: "Senior") == "Senior"
     val gradient = Brush.linearGradient(colors = listOf(GradientStart, GradientEnd))
 
     Column(
@@ -91,12 +107,12 @@ fun DashboardScreen(navController: NavController) {
                 ModeToggleButton(
                     text = "Senior Mode",
                     isActive = seniorMode,
-                    onClick = { seniorMode = true }
+                    onClick = { coroutineScope.launch { prefsRepo.setDefaultDashboard("Senior") } }
                 )
                 ModeToggleButton(
                     text = "Carer Mode",
                     isActive = !seniorMode,
-                    onClick = { seniorMode = false }
+                    onClick = { coroutineScope.launch { prefsRepo.setDefaultDashboard("Carer") } }
                 )
             }
         }
