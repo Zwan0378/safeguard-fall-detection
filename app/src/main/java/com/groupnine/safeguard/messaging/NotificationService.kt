@@ -41,7 +41,10 @@ class NotificationService : FirebaseMessagingService() {
         val uid = message.data["uid"] ?: return
         val name = message.data["name"] ?: return
 
-        Session.currentUser.value?.seniors?.find { uid == it.uid }?.let { it.status = Status.ALERT }
+        Session.currentUser.value?.seniors?.find { uid == it.uid }?.let {
+            Session.setReport(it)
+            it.status = Status.ALERT
+        }
 
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

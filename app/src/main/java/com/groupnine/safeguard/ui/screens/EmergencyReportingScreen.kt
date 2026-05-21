@@ -94,6 +94,7 @@ import android.widget.Toast
 import androidx.core.graphics.toColorInt
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
+import com.groupnine.safeguard.session.Session
 
 @Preview
 @Composable
@@ -113,9 +114,7 @@ fun EmergencyReportingScreen(
     val incidents by incidentViewModel.incidents.collectAsStateWithLifecycle()
 
     // Pick the most recent incident relevant to the current user.
-    // In production, this could be replaced by a specific incidentId
-    // passed via navigation argument.
-    val incident = incidents.firstOrNull()
+    val incident = incidents.firstOrNull { it.seniorUid == Session.currentReport.value?.uid }
     val seniorName = incident?.seniorName ?: "Unknown"
     val location = parseLocation(incident?.location)
     val context = LocalContext.current

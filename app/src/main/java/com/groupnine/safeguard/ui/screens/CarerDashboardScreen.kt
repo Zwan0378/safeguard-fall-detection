@@ -274,10 +274,10 @@ internal fun CarerModeContent(navController: NavController, carerViewModel: Care
                         }
                     }
 
-                    // All non-alerting seniors
+                    // All seniors — alerting and non-alerting — get a real-time safe/unsafe
                     // PatientCard so the carer can see everyone's individual status at a glance.
-                    val safeSeniors = seniors.filter { it.status != Status.ALERT }
-                    items(safeSeniors) { senior ->
+                    val sortedSeniors = seniors.sortedBy { if(it.status == Status.ALERT) -1 else 1 }
+                    items(sortedSeniors) { senior ->
                         PatientCard(navController, senior)
                         Spacer(modifier = Modifier.height(10.dp))
                     }
@@ -323,7 +323,10 @@ private fun PatientCard(navController: NavController, user: User) {
         .fillMaxWidth()
         .shadow(6.dp, RoundedCornerShape(14.dp))
     val cardModifier = if (isAlert) {
-        baseModifier.clickable { navController.navigate(Routes.EMERGENCY_REPORTING) }
+        baseModifier.clickable {
+            Session.setReport(user)
+            navController.navigate(Routes.EMERGENCY_REPORTING)
+        }
     } else {
         baseModifier
     }
