@@ -135,7 +135,7 @@ A threshold of **3.5 m/s²** above the resting baseline (~13.3 m/s² total) effe
                           │
               EmergencySessionManager.startCountdown()
                           │
-              EmergencyPromptScreen (10s countdown)
+              EmergencyPromptScreen (30s countdown)
                           │
            ┌──────────────┴──────────────┐
            │ Cancelled by senior         │ Countdown expired
