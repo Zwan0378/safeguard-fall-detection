@@ -36,12 +36,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -258,7 +256,7 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm
             else -> {
                 LazyColumn(modifier = Modifier.fillMaxWidth()) {
                     items(carers) { carer ->
-                        CarerCard(carer, isEditing = false)
+                        CarerCard(carer)
                         Spacer(modifier = Modifier.height(10.dp))
                     }
                 }
@@ -268,7 +266,7 @@ internal fun SeniorModeContent(navController: NavController, gradient: Brush, vm
 }
 
 @Composable
-private fun CarerCard(carer: User, isEditing: Boolean) {
+private fun CarerCard(carer: User) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -302,37 +300,6 @@ private fun CarerCard(carer: User, isEditing: Boolean) {
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(13.dp)
-                            .clip(CircleShape)
-                            .background(carer.status.colour)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = carer.status.description,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            if (isEditing) {
-                Icon(
-                    imageVector = Icons.Filled.Star,
-                    contentDescription = null,
-                    tint = Color(0xFFECC918)
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
                 )
             }
         }

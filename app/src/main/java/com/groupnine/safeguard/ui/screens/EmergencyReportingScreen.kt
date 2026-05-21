@@ -91,6 +91,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import android.widget.Toast
+import androidx.core.graphics.toColorInt
+import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 
 @Preview
 @Composable
@@ -279,7 +282,7 @@ private fun parseLocation(locationString: String?): GeoPoint? {
         val lat = parts[0].trim().toDouble()
         val lng = parts[1].trim().toDouble()
         GeoPoint(lat, lng)
-    } catch (e: NumberFormatException) {
+    } catch (_: NumberFormatException) {
         null
     }
 }
@@ -481,12 +484,12 @@ private fun LocationUnavailableOverlay() {
 
 private fun createRedMarkerBitmap(): Bitmap {
     val size = 64
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(size, size)
     val canvas = Canvas(bitmap)
 
     // Outer red filled circle
     val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#EF4444")
+        color = "#EF4444".toColorInt()
         style = Paint.Style.FILL
     }
     canvas.drawCircle(size / 2f, size / 2f, size / 2.5f, fillPaint)
@@ -824,7 +827,7 @@ private suspend fun findSeniorPhoneNumber(seniorUid: String): String? {
 
 private fun openPhoneDialer(context: Context, phoneNumber: String) {
     val intent = Intent(Intent.ACTION_DIAL).apply {
-        data = Uri.parse("tel:$phoneNumber")
+        data = "tel:$phoneNumber".toUri()
     }
     context.startActivity(intent)
 }
@@ -837,7 +840,7 @@ private fun openMapNavigation(
 ) {
     val googleMapsIntent = Intent(
         Intent.ACTION_VIEW,
-        Uri.parse("google.navigation:q=$latitude,$longitude&mode=d")
+        "google.navigation:q=$latitude,$longitude&mode=d".toUri()
     ).apply {
         setPackage("com.google.android.apps.maps")
     }
@@ -847,7 +850,7 @@ private fun openMapNavigation(
     } else {
         val fallbackIntent = Intent(
             Intent.ACTION_VIEW,
-            Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(${Uri.encode(label)})")
+            "geo:$latitude,$longitude?q=$latitude,$longitude(${Uri.encode(label)})".toUri()
         )
         context.startActivity(fallbackIntent)
     }

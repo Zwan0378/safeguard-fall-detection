@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Person
@@ -275,10 +274,11 @@ internal fun CarerModeContent(navController: NavController, carerViewModel: Care
                         }
                     }
 
-                    // All seniors — alerting and non-alerting — get a real-time safe/unsafe
+                    // All non-alerting seniors
                     // PatientCard so the carer can see everyone's individual status at a glance.
-                    items(seniors) { senior ->
-                        PatientCard(navController, senior, isEditing = false)
+                    val safeSeniors = seniors.filter { it.status != Status.ALERT }
+                    items(safeSeniors) { senior ->
+                        PatientCard(navController, senior)
                         Spacer(modifier = Modifier.height(10.dp))
                     }
                 }
@@ -305,11 +305,7 @@ private fun StatusStat(value: Int, label: String) {
 }
 
 @Composable
-private fun PatientCard(
-    navController: NavController,
-    user: User,
-    isEditing: Boolean
-) {
+private fun PatientCard(navController: NavController, user: User) {
     val isAlert = user.status == Status.ALERT
     val cardColour = if (isAlert) Color(0xFFFFE4E4) else MaterialTheme.colorScheme.surface
     val statusColor = when (user.status) {
@@ -383,13 +379,7 @@ private fun PatientCard(
                 }
             }
 
-            if (isEditing) {
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-            } else if (isAlert) {
+            if (isAlert) {
                 Icon(
                     imageVector = Icons.Filled.ChevronRight,
                     contentDescription = null,
