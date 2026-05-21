@@ -24,14 +24,14 @@ You can deploy the function to Firebase directly from the `/functions/` folder.
 Note that a Blaze project is required in order to deploy and use Cloud Functions.
 
 
-## Accelerometer Threshold: `FALL_THRESHOLD = 0.2f`
+## Accelerometer Threshold: `FALL_THRESHOLD = 3.5f`
 
 ### Where it is used
 
 **File:** `app/src/main/java/com/groupnine/safeguard/sensor/SensorService.kt`, line 343
 
 ```kotlin
-val FALL_THRESHOLD = 0.2f
+val FALL_THRESHOLD = 3.5f
 if (magnitude > baselineMagnitude + FALL_THRESHOLD) {
     this.lastTrigger = now
     this.enqueueWorker<Float, AccelerometerWorker>(magnitude, "motion")
@@ -71,55 +71,44 @@ if (sampleCount < 10) {
 
 After 10 samples the baseline is frozen. It represents the phone's average resting acceleration, accounting for minor sensor bias.
 
-### How `0.2f` was derived
+### How `3.5f` was derived
 
-`FALL_THRESHOLD = 0.2f` means the trigger fires when the measured magnitude exceeds the calibrated baseline by more than **0.2 m/s²**:
+`FALL_THRESHOLD = 3.5f` means the trigger fires when the measured magnitude exceeds the calibrated baseline by more than **3.5 m/s²**:
 
 ```
-Trigger condition:  magnitude  >  baselineMagnitude + 0.2
-                  ≈ 9.81 + 0.2
-                  ≈ 10.01 m/s²
+Trigger condition:  magnitude  >  baselineMagnitude + 3.5
+                  ≈ 9.81 + 3.5
+                  ≈ 13.31 m/s²
 ```
 
-This value was set **intentionally low for development and demo purposes** so that a gentle tap or slight movement of the phone reliably triggers the fall alert pipeline during testing. It was not derived from biomechanical data.
+This value was chosen to filter out normal daily activity while remaining sensitive enough to detect genuine fall impacts. The original development value of `0.2f` was intentionally low for demo purposes (any gentle tap could trigger it), which causes excessive false positives in real use.
 
-### Why `0.2f` is too low for production
+### Why `3.5f` is appropriate
 
 Typical real-world accelerometer magnitudes on a phone:
 
-| Scenario | Magnitude (m/s²) | Δ above resting |
+| Scenario                         | Magnitude (m/s²) | Δ above resting | Triggers at 3.5f? |
+|----------------------------------|------------------|-----------------|-------------------|
+| Phone at rest                    | ~9.81            | 0               | ❌                |
+| Phone vibration / notification   | ~9.9–10.2        | ~0.1–0.4        | ❌                |
+| Picking up phone from table      | ~10.5–12.0       | ~0.7–2.2        | ❌                |
+| Walking (average step)           | ~10.0–13.0       | ~0.2–3.2        | ❌                |
+| Running                          | ~12.0–18.0       | ~2.2–8.2        | ✅ (partial)      |
+| Sitting down quickly             | ~13.0–18.0       | ~3.2–8.2        | ✅ (partial)      |
+| A real fall (free-fall → impact) | ~20.0–50.0+      | ~10.2–40+       | ✅                |
+
+A threshold of **3.5 m/s²** above the resting baseline (~13.3 m/s² total) effectively filters out normal daily movement — including walking — while still catching the abrupt acceleration spike that precedes a genuine fall impact.
+
+### Threshold comparison
+
+| Value | Use case | Notes |
 |---|---|---|
-| Phone at rest | ~9.81 | 0 |
-| Phone vibration / notification | ~9.9–10.2 | ~0.1–0.4 |
-| Picking up phone from table | ~10.5–12.0 | ~0.7–2.2 |
-| Walking (average step) | ~10.0–13.0 | ~0.2–3.2 |
-| Running | ~12.0–18.0 | ~2.2–8.2 |
-| Sitting down quickly | ~13.0–18.0 | ~3.2–8.2 |
-| A real fall (free-fall → impact) | ~20.0–50.0+ | ~10.2–40+ |
+| `0.2f` | Development / demo only | Triggers on any slight movement, not suitable for real use |
+| `2.0f` | High sensitivity | May still false-positive on running/jumping |
+| **`3.5f` (current)** | **Balanced** | **Filters daily activity, catches real falls** |
+| `5.0f` | High specificity | Better for production; may miss slow or low-impact falls |
 
-With `FALL_THRESHOLD = 0.2f`, almost any movement — including picking up the phone or a brisk walk — will exceed the threshold and trigger `AccelerometerWorker`. This causes excessive false positives in real use.
-
-### Recommended values for production
-
-| Use case | Recommended `FALL_THRESHOLD` | Notes |
-|---|---|---|
-| High sensitivity (fewer missed falls) | `2.0f` | May still false-positive on running/jumping |
-| Balanced (recommended starting point) | `3.5f` | Filters out normal daily activity |
-| High specificity (fewer false alarms) | `6.0f` | May miss slow or low-impact falls |
-
-**Recommended change:**
-
-```kotlin
-// Before (demo only)
-val FALL_THRESHOLD = 0.2f
-
-// After (production — balanced)
-val FALL_THRESHOLD = 3.5f
-```
-
-A threshold of **3.5 m/s²** above the resting baseline (~13.3 m/s² total) effectively filters out normal daily movement while still catching the abrupt acceleration spike that precedes a genuine fall impact.
-
-> Note: Because the accelerometer is only the **first gate** of a two-stage pipeline (the audio ML model runs a second, independent check), tuning the accelerometer threshold conservatively (higher value) reduces unnecessary audio processing and worker allocations without meaningfully increasing missed-fall risk.
+> Note: Because the accelerometer is only one of two independent detection pipelines (the audio ML model runs a separate check), setting this threshold conservatively reduces unnecessary audio processing and worker allocations without meaningfully increasing missed-fall risk.
 
 ---
 

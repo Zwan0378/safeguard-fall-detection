@@ -340,7 +340,7 @@ class SensorService : Service(), SensorEventListener {
 
         if (now - this.lastTrigger < 5000) return
 
-        val FALL_THRESHOLD = 0.2f
+        val FALL_THRESHOLD = 3.5f
         if (magnitude > baselineMagnitude + FALL_THRESHOLD) {
             this.lastTrigger = now
             this.enqueueWorker<Float, AccelerometerWorker>(magnitude, "motion")
