@@ -29,6 +29,7 @@ import com.groupnine.safeguard.data.local.AppDatabase
 import com.groupnine.safeguard.location.LocationHelper
 import com.groupnine.safeguard.navigation.Routes
 import com.groupnine.safeguard.navigation.SafeGuardApp
+import com.groupnine.safeguard.session.Session
 import com.groupnine.safeguard.ui.theme.SafeGuardTheme
 
 class MainActivity : ComponentActivity() {
@@ -103,7 +104,7 @@ class MainActivity : ComponentActivity() {
                 SafeGuardApp(this.navController)
 
                 LaunchedEffect(this.navController) {
-                    tryNavigate()
+                    tryNavigate(null)
                 }
             }
         }
@@ -118,11 +119,11 @@ class MainActivity : ComponentActivity() {
         val destination = intent?.getStringExtra("navigate_to")
         if (destination != null) {
             pendingDestination = destination
-            tryNavigate()
+            tryNavigate(intent)
         }
     }
 
-    private fun tryNavigate() {
+    private fun tryNavigate(intent: Intent?) {
         val destination = pendingDestination ?: return
         if (!::navController.isInitialized) return
 
@@ -136,6 +137,8 @@ class MainActivity : ComponentActivity() {
             "emergency_reporting" -> {
                 navController.navigate(Routes.EMERGENCY_REPORTING) {
                     launchSingleTop = true
+                    val uid = intent?.getStringExtra("senior_uid")
+                    if (uid != null) Session.setReport(uid)
                     popUpTo(navController.graph.startDestinationId)
                 }
             }

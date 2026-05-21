@@ -49,6 +49,7 @@ class NotificationService : FirebaseMessagingService() {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("navigate_to", "emergency_reporting")
+            putExtra("senior_uid", uid)
         }
 
         val pendingIntent = PendingIntent.getActivity(

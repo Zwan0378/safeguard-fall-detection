@@ -23,4 +23,9 @@ object Session {
     fun setReport(user: User) {
         _currentReport.value = user
     }
+
+    fun setReport(uid: String) {
+        val user = _currentUser.value?.seniors?.find { it.uid == uid }
+        if (user != null) setReport(user)
+    }
 }
