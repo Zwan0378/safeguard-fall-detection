@@ -4,6 +4,29 @@
 
 SafeGuard is an Android app that monitors elderly users (seniors) for fall events using two parallel detection pipelines: **accelerometer-based motion detection** and **audio-based sound detection**. When a fall is detected, a countdown prompt is shown to the senior, who can cancel it within the grace period. If not cancelled, an SOS alert is broadcast to all linked carers.
 
+### Key Features
+
+- **Two fall detection pipelines** running in a foreground service: accelerometer impact detection and an on-device audio model (TFLite, Mel spectrogram input)
+- **Manual SOS button** on the Senior dashboard with a 5-second countdown
+- **Push alerts to carers** through a Firebase Cloud Function and Firebase Cloud Messaging
+- **Emergency Reporting screen** with the senior's live GPS location on an OpenStreetMap (osmdroid) map and the nearest hospitals from the Overpass API
+- **QR code pairing** between seniors and carers, backed by short-lived pairing codes
+- **Incident history** with date picker, filter and search, cached locally in Room
+- **Profile, change password and forgot password** with Firebase Auth; profile and preferences (dark mode, notifications) cached in Room
+- **Demo Trigger** that replays a recorded accelerometer CSV to test the full SOS flow without dropping the phone
+
+### Tech Stack
+
+| Area | Technology |
+|---|---|
+| App | Kotlin, Jetpack Compose, Material 3, Navigation Compose, ViewModel, WorkManager |
+| Local storage | Room (KSP) |
+| Backend | Firebase Auth, Cloud Firestore, Firebase Cloud Messaging, Cloud Functions (Python) |
+| ML | TensorFlow / Keras CNN trained with librosa features, deployed as TFLite (LiteRT) with JTransforms for FFT |
+| Location and maps | Google Play Services Location, osmdroid, Overpass API |
+| Camera and QR | CameraX, ML Kit Barcode Scanning, QR code generator |
+| Networking | Retrofit, Gson |
+
 ---
 
 ## User Roles
@@ -21,9 +44,9 @@ A carer can monitor multiple seniors. A senior can be linked to multiple carers.
 
 ### Android
 
-- Android Studio (Ladybug or newer)
-- JDK 11
-- Kotlin with Jetpack Compose and KSP
+- A recent Android Studio that supports Android Gradle Plugin 9.1
+- JDK 21 for Gradle (the app itself targets Java 11 bytecode)
+- Kotlin 2.3 with Jetpack Compose and KSP
 
 The app installs on Android 7.0+ (API 24), but is recommended to run with Android 13+ (API 33) for full functionality. Runtime notification permissions, full-screen emergency intent, and typed microphone foreground service all depend on API 33. The device must also include Google Play services, which is required for Firebase Cloud Messaging.
 
@@ -37,10 +60,32 @@ The app uses the following Firestore collections:
 |---|---|
 | `users` | Stores user profiles, linked seniors/carers, and current status (`SAFE` / `PENDING` / `ALERT`) |
 | `incidents` | Records each triggered SOS with type, location, timestamp, and senior/carer UIDs |
+| `pairing_codes` | Short-lived codes (10 minutes) a senior shows as a QR code so a carer can link to them |
 
 ### Firebase Cloud Functions
 
 You will also need to set up a Cloud Functions endpoint in your Firebase project and update the API URL in `data/emergency/SosBroadcastRepository.kt`. You can deploy the function directly from the `/functions/` folder. Note that a **Blaze (pay-as-you-go)** project is required to deploy and use Cloud Functions.
+
+---
+
+## Project Structure
+
+```
+app/src/main/
+├── assets/                 # model.tflite (audio model), falls_dataset.csv (Demo Trigger data)
+└── java/com/groupnine/safeguard/
+    ├── api/                # Retrofit API for the SOS Cloud Function
+    ├── data/               # Repositories, Firebase auth, emergency data, Room database (local/)
+    ├── location/           # GPS helper
+    ├── messaging/          # FCM notification service
+    ├── navigation/         # App navigation graph
+    ├── scanner/            # QR code scanner
+    ├── sensor/             # SensorService, audio/accelerometer workers, CSV simulator, countdown manager
+    ├── session/            # Signed-in session state
+    └── ui/                 # Compose screens, components, theme and ViewModels
+functions/                  # Firebase Cloud Function (Python) that sends SOS pushes to linked carers
+model/                      # Audio model training and test scripts
+```
 
 ---
 
@@ -73,7 +118,7 @@ You will also need to set up a Cloud Functions endpoint in your Firebase project
            └─────────────────────────────┘
 ```
 
-The two pipelines run **independently** — either one can trigger the emergency countdown on its own. After an SOS is sent, the senior's status is automatically reset to `SAFE` after 60 seconds.
+The two pipelines run **independently** — either one can trigger the emergency countdown on its own. The senior can also press the SOS button on their dashboard, which starts the same flow with a 5-second countdown. After an SOS is sent, the senior's status is automatically reset to `SAFE` after 60 seconds.
 
 ---
 
@@ -182,6 +227,19 @@ The audio model runs on a **Mel spectrogram** (64 mel bins × 64 time frames) fe
 
 ---
 
+## Audio Model Training
+
+The audio model in `app/src/main/assets/model.tflite` was trained with the scripts in `/model/`:
+
+| File | Purpose |
+|---|---|
+| `model/model.py` | Splits labelled audio clips into 0.5 s windows, converts them to 64 × 64 Mel spectrograms with librosa, trains a small Keras CNN and exports it to TFLite |
+| `model/model_test.py` | Runs the exported TFLite model over test clips using the same windowing and the same 3-consecutive-window rule as the app |
+
+The scripts expect a local `data/` folder of audio clips and write the model to a local path; update the paths in both files before running them. The audio dataset is not included in this repository.
+
+---
+
 ## Known Limitations
 
 | Limitation | Detail |
@@ -201,5 +259,7 @@ This app requires two devices to run, one as the **Carer** actor and one as the 
 You can set up a mock location via Extended Controls → Location so the SOS broadcast can capture GPS coordinates.
 
 On first launch and when you click `Enable Emergency Features`, grant the requested location, microphone, and notification permissions. The app also requires microphone access from the Senior actor in order to record sounds and run the ML noise model.
+
+The Senior can also test the flow with the **SOS button** on their dashboard.
 
 The accelerometer has a **Demo Trigger** toggle in the `Profile` page, which simulates a fall using a preloaded CSV dataset instead of live sensor data. Use this to test the full SOS pipeline without physically dropping the device.
